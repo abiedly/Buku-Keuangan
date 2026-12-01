@@ -133,6 +133,20 @@
   @media (prefers-color-scheme: dark) { .tile { background: rgba(0,0,0,.14); } }
   .tile span { display: block; font-size: 11px; opacity: .75; }
   .tile b { font-size: 16px; font-weight: 800; }
+  .bud { cursor: default; }
+  .bud .big2 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+  .bud .of { font-size: 13px; color: var(--muted); }
+  .bud .btrack { height: 10px; border-radius: 999px; background: var(--panel-2); margin: 12px 0 10px; overflow: hidden; }
+  .bud .btrack > div { height: 100%; width: 0; border-radius: 999px; background: var(--green-2); transition: width 1.2s var(--ease), background .3s; }
+  .bud.warn .btrack > div { background: #d9962b; }
+  .bud.over .btrack > div { background: var(--bad); }
+  .bud.over .big2 { color: var(--bad); }
+  .bud .brow { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
+  .bud .brow b { color: var(--ink); }
+  .bud .chip { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 4px 9px; background: var(--green-soft); color: var(--green-2); }
+  .bud.warn .chip { background: rgba(217,150,43,.16); color: #a8701a; }
+  .bud.over .chip { background: rgba(192,83,60,.14); color: var(--bad); }
+  @media (prefers-color-scheme: dark) { .bud .chip { background: rgba(169,219,120,.12); color: var(--lime); } .bud.warn .chip { color: #e9b45a; } }
   .flow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .flow div:nth-child(3) { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
   .flow div:nth-child(3) span { font-size: 12px; }
@@ -353,6 +367,14 @@
           </div>
         </div>
 
+        <div class="card bud" id="cardBud">
+          <div class="card-h"><h2><span class="ic"><svg class="i"><use href="#i-scale"/></svg></span>Anggaran bulan ini</h2><span class="chip" id="budChip"></span></div>
+          <div class="big2 num" id="budUsed">…</div>
+          <div class="of" id="budOf"></div>
+          <div class="btrack"><div id="budBar"></div></div>
+          <div class="brow"><span id="budLeft"></span><span id="budDay"></span></div>
+        </div>
+
         <div class="card">
           <div class="card-h"><h2><span class="ic"><svg class="i"><use href="#i-wallet"/></svg></span>Saldo per tempat</h2></div>
           <div class="pockets" id="saldoList">
@@ -516,12 +538,14 @@
   <div class="kv"><span>Link API</span><span id="setUrl">—</span></div>
   <div class="kv"><span>Versi aplikasi</span><span id="setVer">—</span></div>
   <details id="prefDetails">
-    <summary>Nama &amp; target tabungan</summary>
+    <summary>Nama, target &amp; anggaran</summary>
     <label for="prefNama">Nama panggilan (untuk sapaan)</label><input id="prefNama" autocomplete="off" placeholder="Boleh dikosongkan">
     <div class="grid2">
       <div><label for="prefTempat">Kantong target</label><select id="prefTempat"></select></div>
       <div><label for="prefTarget">Target (Rp)</label><input id="prefTarget" inputmode="numeric" placeholder="Contoh: 10000000"></div>
     </div>
+    <label for="prefBudget">Anggaran pengeluaran per bulan (Rp)</label><input id="prefBudget" inputmode="numeric" placeholder="Contoh: 500000">
+    <p class="hint" style="margin-top:6px">Semua pengeluaran bulan ini dihitung, kecuali bayar hutang dan pindah dana.</p>
     <button class="btn ghost" id="btnPref">Simpan</button>
     <p class="hint">Disimpan di perangkat ini saja, tidak ikut ke GitHub. Isi sekali di tiap HP/laptop.</p>
   </details>
@@ -709,7 +733,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '3';
+  var APP_VERSION = '4';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -739,7 +763,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   var cfg = { url: ls('bk_url') || '', key: ls('bk_key') || '' };
   var hidden = ls('bk_hide') === '1';
   // pengaturan pribadi: hanya di perangkat ini (tidak ada di kode publik)
-  var pref = { nama: ls('bk_nama') || '', tempat: ls('bk_target_tempat') || '', target: Number(ls('bk_target') || 0) };
+  var pref = { nama: ls('bk_nama') || '', tempat: ls('bk_target_tempat') || '', target: Number(ls('bk_target') || 0), budget: Number(ls('bk_budget') || 0) };
   TARGET_TEMPAT = pref.tempat;
   DEFAULT_PIHAK = ls('bk_pihak_last') || '';
   function pihakKnown() { try { return JSON.parse(ls('bk_pihak') || '[]'); } catch (e) { return []; } }
@@ -1024,6 +1048,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     setText('setVer', 'v' + APP_VERSION + (navigator.serviceWorker && navigator.serviceWorker.controller ? '' : ' (belum tersimpan offline)'));
     $('prefNama').value = pref.nama;
     $('prefTarget').value = pref.target || '';
+    $('prefBudget').value = pref.budget || '';
     var ps = $('prefTempat'); ps.replaceChildren(); ps.appendChild(new Option('— tidak ada —', ''));
     (state ? state.tempat : []).forEach(function (t) { ps.appendChild(new Option(t.nama, t.nama)); });
     if (pref.tempat && !Array.prototype.some.call(ps.options, function (o) { return o.value === pref.tempat; })) ps.appendChild(new Option(pref.tempat, pref.tempat));
@@ -1031,12 +1056,15 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     sheet(true);
   };
   $('btnPref').onclick = function () {
-    pref = { nama: $('prefNama').value.trim(), tempat: $('prefTempat').value, target: Number(String($('prefTarget').value).replace(/\D/g, '')) || 0 };
+    pref = { nama: $('prefNama').value.trim(), tempat: $('prefTempat').value, target: Number(String($('prefTarget').value).replace(/\D/g, '')) || 0,
+      budget: Number(String($('prefBudget').value).replace(/\D/g, '')) || 0 };
     ls('bk_nama', pref.nama || null); ls('bk_target_tempat', pref.tempat || null); ls('bk_target', pref.target ? String(pref.target) : null);
+    ls('bk_budget', pref.budget ? String(pref.budget) : null);
     TARGET_TEMPAT = pref.tempat;
     $('prefDetails').open = false; sheet(false);
     render(); animateBars(); toast('Pengaturan disimpan ✓'); buzz(); sfx('ok');
   };
+  $('cardBud').onclick = function () { if (!pref.budget) { $('btnSettings').onclick(); $('prefDetails').open = true; setTimeout(function () { $('prefBudget').focus(); }, 400); } };
   $('dgCard').onclick = function () { if (!pref.tempat || !pref.target) { $('btnSettings').onclick(); $('prefDetails').open = true; } };
   $('btnSound').onclick = function () { soundOn = !soundOn; ls('bk_sound', soundOn ? '1' : '0'); setText('btnSound', soundOn ? 'Nyala' : 'Mati'); buzz(); sfx('ok'); };
   $('scrim').onclick = function () { sheet(false); };
@@ -1068,6 +1096,41 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     var dg = state && pref.tempat && state.tempat.filter(function (t) { return t.nama === pref.tempat; })[0];
     var v = dg ? dg.saldo : 0;
     return { v: v, pct: pref.target ? Math.max(0, Math.min(100, v / pref.target * 100)) : 0 };
+  }
+  // anggaran: semua pengeluaran bulan berjalan (tanpa bayar hutang & pindah dana)
+  function budgetInfo() {
+    var bulan = state.hariIni.slice(0, 7), used = 0;
+    state.transaksi.forEach(function (t) { if (t.tanggal.slice(0, 7) === bulan && isExpense(t)) used += t.nominal; });
+    var y = +bulan.slice(0, 4), m = +bulan.slice(5, 7), daysIn = new Date(y, m, 0).getDate();
+    var daysLeft = daysIn - +state.hariIni.slice(8, 10) + 1;
+    var left = pref.budget - used;
+    return { used: used, left: left, pct: pref.budget ? used / pref.budget * 100 : 0, perDay: left > 0 ? Math.floor(left / daysLeft) : 0, daysLeft: daysLeft };
+  }
+  function renderBudget() {
+    var c = $('cardBud');
+    c.classList.remove('warn', 'over');
+    c.style.cursor = pref.budget ? '' : 'pointer';
+    if (!pref.budget) {
+      setText('budUsed', 'Atur anggaran'); $('budUsed')._v = undefined;
+      setText('budOf', 'Ketuk untuk mengisi batas pengeluaran per bulan');
+      setText('budChip', ''); $('budChip').hidden = true; setText('budLeft', ''); setText('budDay', '');
+      $('budBar').style.width = '0%';
+      return;
+    }
+    var b = budgetInfo();
+    if (b.pct >= 100) c.classList.add('over'); else if (b.pct >= 80) c.classList.add('warn');
+    countTo($('budUsed'), b.used, rp);
+    setText('budOf', 'terpakai dari ' + (hidden ? 'Rp•••••' : rpRaw(pref.budget)));
+    $('budChip').hidden = false;
+    setText('budChip', Math.round(b.pct) + '%');
+    $('budBar').style.width = Math.min(100, Math.max(b.pct, b.used ? 1.5 : 0)) + '%';
+    var left = el('span'), day = el('span');
+    if (b.left >= 0) { left.appendChild(document.createTextNode('Sisa ')); left.appendChild(el('b', 'num', hidden ? 'Rp•••••' : rpRaw(b.left))); }
+    else { left.appendChild(document.createTextNode('Lewat ')); left.appendChild(el('b', 'num', hidden ? 'Rp•••••' : rpRaw(-b.left))); }
+    if (b.left > 0) { day.appendChild(document.createTextNode('± ')); day.appendChild(el('b', 'num', hidden ? 'Rp•••' : rpRaw(b.perDay))); day.appendChild(document.createTextNode('/hari · ' + b.daysLeft + ' hari lagi')); }
+    else day.textContent = b.left === 0 ? 'Anggaran pas habis' : 'Anggaran terlampaui';
+    $('budLeft').replaceWith(left); left.id = 'budLeft';
+    $('budDay').replaceWith(day); day.id = 'budDay';
   }
   function animateBars() {
     if (!state) return;
@@ -1114,6 +1177,8 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     setText('kBulan2', rp(state.keluarBulan));
     setText('mBulan', rp(state.masukBulan));
     setText('greetSub', !hasTarget ? 'Catat hari ini, tenang nanti.' : p.pct >= 100 ? 'Target ' + pref.tempat + ' tercapai. Luar biasa!' : pref.tempat + ' ' + p.pct.toFixed(1).replace('.', ',') + '% menuju target. Sedikit demi sedikit.');
+
+    renderBudget();
 
     var sl = $('saldoList'); sl.replaceChildren();
     state.tempat.forEach(function (t) {
@@ -1396,7 +1461,10 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       if (first && first.sumber) ls('lastTempat', first.sumber);
       kirim.forEach(function (p) { rememberPihak(p.piutangPihak); });
       pending = []; renderPreview(); $('txt').value = ''; btn.disabled = false;
-      toast('Tersimpan ✓ Aset bersih ' + rp(state.netWorth)); buzz(); sfx('ok');
+      var adaKeluar = kirim.some(function (p) { return p.jenis === 'Keluar'; });
+      if (pref.budget && adaKeluar) { var bi = budgetInfo(); toast(bi.left >= 0 ? 'Tersimpan ✓ Sisa anggaran bulan ini ' + rp(bi.left) : 'Tersimpan ✓ Anggaran lewat ' + rp(-bi.left)); }
+      else toast('Tersimpan ✓ Aset bersih ' + rp(state.netWorth));
+      buzz(); sfx('ok');
       go('beranda');
     }).catch(function () { btn.disabled = false; });
   };
