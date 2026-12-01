@@ -733,7 +733,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '4';
+  var APP_VERSION = '5';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -1055,11 +1055,22 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     ps.value = pref.tempat;
     sheet(true);
   };
+  // Hanya isian yang benar-benar diubah pengguna yang disimpan; isian lain tidak disentuh,
+  // jadi mengatur anggaran tidak mungkin menghapus target tabungan (dan sebaliknya).
+  var prefDirty = {};
+  ['prefNama', 'prefTempat', 'prefTarget', 'prefBudget'].forEach(function (id) {
+    $(id).addEventListener('input', function () { prefDirty[id] = true; });
+    $(id).addEventListener('change', function () { prefDirty[id] = true; });
+  });
+  var oldSettings = $('btnSettings').onclick;
+  $('btnSettings').onclick = function () { prefDirty = {}; oldSettings(); };
+  function numVal(id) { return Number(String($(id).value).replace(/\D/g, '')) || 0; }
   $('btnPref').onclick = function () {
-    pref = { nama: $('prefNama').value.trim(), tempat: $('prefTempat').value, target: Number(String($('prefTarget').value).replace(/\D/g, '')) || 0,
-      budget: Number(String($('prefBudget').value).replace(/\D/g, '')) || 0 };
-    ls('bk_nama', pref.nama || null); ls('bk_target_tempat', pref.tempat || null); ls('bk_target', pref.target ? String(pref.target) : null);
-    ls('bk_budget', pref.budget ? String(pref.budget) : null);
+    if (prefDirty.prefNama) { pref.nama = $('prefNama').value.trim(); ls('bk_nama', pref.nama || null); }
+    if (prefDirty.prefTempat) { pref.tempat = $('prefTempat').value; ls('bk_target_tempat', pref.tempat || null); }
+    if (prefDirty.prefTarget) { pref.target = numVal('prefTarget'); ls('bk_target', pref.target ? String(pref.target) : null); }
+    if (prefDirty.prefBudget) { pref.budget = numVal('prefBudget'); ls('bk_budget', pref.budget ? String(pref.budget) : null); }
+    prefDirty = {};
     TARGET_TEMPAT = pref.tempat;
     $('prefDetails').open = false; sheet(false);
     render(); animateBars(); toast('Pengaturan disimpan ✓'); buzz(); sfx('ok');
