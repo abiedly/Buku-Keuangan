@@ -547,7 +547,7 @@
     <label for="prefBudget">Anggaran pengeluaran per bulan (Rp)</label><input id="prefBudget" inputmode="numeric" placeholder="Contoh: 500000">
     <p class="hint" style="margin-top:6px">Semua pengeluaran bulan ini dihitung, kecuali bayar hutang dan pindah dana.</p>
     <button class="btn ghost" id="btnPref">Simpan</button>
-    <p class="hint">Disimpan di perangkat ini saja, tidak ikut ke GitHub. Isi sekali di tiap HP/laptop.</p>
+    <p class="hint" id="prefWhere">Tidak ikut ke GitHub.</p>
   </details>
   <div class="kv"><span>Suara ketukan</span><button id="btnSound" style="color:var(--green-2);font-weight:700">Nyala</button></div>
   <button class="btn ghost" id="btnReload">Muat ulang data</button>
@@ -733,7 +733,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '5';
+  var APP_VERSION = '6';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -869,7 +869,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       throw e;
     });
   }
-  function refresh() { if (cfg.url && cfg.key) call('getState', []).catch(function () {}); }
+  function refresh() { if (cfg.url && cfg.key) { call('getState', []).catch(function () {}); loadPref(); } }
 
   /* ---------- layar masuk ---------- */
   function showSetup(msg) {
@@ -887,7 +887,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       ls('bk_url', url); ls('bk_key', key);
       state = s; lastFetch = Date.now(); ls('bk_state', JSON.stringify(s)); ls('bk_time', String(lastFetch));
       $('setup').hidden = true; b.disabled = false; b.textContent = 'Masuk';
-      render(); animateIn('beranda'); toast('Tersambung ✓'); buzz(); sfx('ok');
+      render(); animateIn('beranda'); toast('Tersambung ✓'); buzz(); sfx('ok'); loadPref();
     }).catch(function (e) {
       b.disabled = false; b.textContent = 'Masuk';
       var m = e && e.message ? e.message : String(e);
@@ -1063,17 +1063,62 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     $(id).addEventListener('change', function () { prefDirty[id] = true; });
   });
   var oldSettings = $('btnSettings').onclick;
-  $('btnSettings').onclick = function () { prefDirty = {}; oldSettings(); };
+  $('btnSettings').onclick = function () { prefDirty = {}; oldSettings(); prefWhere(); };
   function numVal(id) { return Number(String($(id).value).replace(/\D/g, '')) || 0; }
-  $('btnPref').onclick = function () {
-    if (prefDirty.prefNama) { pref.nama = $('prefNama').value.trim(); ls('bk_nama', pref.nama || null); }
-    if (prefDirty.prefTempat) { pref.tempat = $('prefTempat').value; ls('bk_target_tempat', pref.tempat || null); }
-    if (prefDirty.prefTarget) { pref.target = numVal('prefTarget'); ls('bk_target', pref.target ? String(pref.target) : null); }
-    if (prefDirty.prefBudget) { pref.budget = numVal('prefBudget'); ls('bk_budget', pref.budget ? String(pref.budget) : null); }
-    prefDirty = {};
+
+  /* ---------- pengaturan di spreadsheet (tab "Pengaturan", lewat Pengaturan.gs) ---------- */
+  // Kunci di spreadsheet ↔ isi pref ↔ cadangan di perangkat
+  var PREF_MAP = [['nama', 'nama', 'bk_nama', false], ['target_tempat', 'tempat', 'bk_target_tempat', false],
+    ['target', 'target', 'bk_target', true], ['anggaran', 'budget', 'bk_budget', true]];
+  var serverPref = ls('bk_pref_server') === '0' ? false : null; // null = belum tahu, true = didukung, false = backend belum dipasang
+  function setPrefLocal(field, v) {
+    PREF_MAP.forEach(function (m) {
+      if (m[1] !== field) return;
+      pref[field] = m[3] ? (Number(v) || 0) : String(v || '');
+      ls(m[2], pref[field] ? String(pref[field]) : null);
+    });
     TARGET_TEMPAT = pref.tempat;
+  }
+  function prefWhere() {
+    setText('prefWhere', serverPref ? 'Tersimpan di spreadsheet, jadi sama di HP dan laptop.' :
+      'Saat ini hanya tersimpan di perangkat ini (Pengaturan.gs belum dipasang di Apps Script).');
+  }
+  function loadPref() {
+    if (!cfg.url || !cfg.key) return;
+    api('getPengaturan', []).then(function (p) {
+      serverPref = true; ls('bk_pref_server', '1');
+      var naik = {}, ada = false;
+      PREF_MAP.forEach(function (m) {
+        if (Object.prototype.hasOwnProperty.call(p, m[0])) setPrefLocal(m[1], p[m[0]]);
+        else if (pref[m[1]]) { naik[m[0]] = pref[m[1]]; ada = true; } // belum ada di spreadsheet: kirim dari perangkat ini
+      });
+      if (ada) api('setPengaturan', [naik]).catch(function () {});
+      prefWhere(); render(); animateBars();
+    }).catch(function (e) {
+      if (/tidak dikenal/i.test(e && e.message)) { serverPref = false; ls('bk_pref_server', '0'); prefWhere(); }
+    });
+  }
+  $('btnPref').onclick = function () {
+    var ubah = {}, ada = false;
+    [['prefNama', 'nama', function () { return $('prefNama').value.trim(); }], ['prefTempat', 'tempat', function () { return $('prefTempat').value; }],
+     ['prefTarget', 'target', function () { return numVal('prefTarget'); }], ['prefBudget', 'budget', function () { return numVal('prefBudget'); }]
+    ].forEach(function (f) {
+      if (!prefDirty[f[0]]) return;
+      var v = f[2](); setPrefLocal(f[1], v);
+      PREF_MAP.forEach(function (m) { if (m[1] === f[1]) { ubah[m[0]] = v || ''; ada = true; } });
+    });
+    prefDirty = {};
     $('prefDetails').open = false; sheet(false);
-    render(); animateBars(); toast('Pengaturan disimpan ✓'); buzz(); sfx('ok');
+    render(); animateBars(); buzz(); sfx('ok');
+    if (!ada) { toast('Tidak ada yang diubah'); return; }
+    if (serverPref === false) { toast('Disimpan di perangkat ini ✓'); return; }
+    api('setPengaturan', [ubah]).then(function () {
+      serverPref = true; ls('bk_pref_server', '1'); prefWhere(); toast('Tersimpan di spreadsheet ✓');
+    }).catch(function (e) {
+      var m = e && e.message ? e.message : '';
+      if (/tidak dikenal/i.test(m)) { serverPref = false; ls('bk_pref_server', '0'); prefWhere(); toast('Disimpan di perangkat ini ✓'); }
+      else toast('Disimpan di perangkat ini. Gagal ke spreadsheet, coba lagi nanti.');
+    });
   };
   $('cardBud').onclick = function () { if (!pref.budget) { $('btnSettings').onclick(); $('prefDetails').open = true; setTimeout(function () { $('prefBudget').focus(); }, 400); } };
   $('dgCard').onclick = function () { if (!pref.tempat || !pref.target) { $('btnSettings').onclick(); $('prefDetails').open = true; } };
@@ -1110,8 +1155,8 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   }
   // anggaran: semua pengeluaran bulan berjalan (tanpa bayar hutang & pindah dana)
   function budgetInfo() {
-    var bulan = state.hariIni.slice(0, 7), used = 0;
-    state.transaksi.forEach(function (t) { if (t.tanggal.slice(0, 7) === bulan && isExpense(t)) used += t.nominal; });
+    // keluarBulan dihitung server dari SEMUA transaksi (daftar transaksi di aplikasi hanya 150 terakhir)
+    var bulan = state.hariIni.slice(0, 7), used = Number(state.keluarBulan) || 0;
     var y = +bulan.slice(0, 4), m = +bulan.slice(5, 7), daysIn = new Date(y, m, 0).getDate();
     var daysLeft = daysIn - +state.hariIni.slice(8, 10) + 1;
     var left = pref.budget - used;
