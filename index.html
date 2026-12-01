@@ -733,7 +733,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '6';
+  var APP_VERSION = '7';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -1089,8 +1089,10 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       serverPref = true; ls('bk_pref_server', '1');
       var naik = {}, ada = false;
       PREF_MAP.forEach(function (m) {
-        if (Object.prototype.hasOwnProperty.call(p, m[0])) setPrefLocal(m[1], p[m[0]]);
-        else if (pref[m[1]]) { naik[m[0]] = pref[m[1]]; ada = true; } // belum ada di spreadsheet: kirim dari perangkat ini
+        var sv = p[m[0]];
+        if (sv !== undefined && sv !== null && String(sv).trim() !== '' && String(sv) !== '0') setPrefLocal(m[1], sv);
+        // kosong/belum ada di spreadsheet tapi ada di perangkat ini: kirim naik (isian kosong tidak pernah menghapus nilai)
+        else if (pref[m[1]]) { naik[m[0]] = pref[m[1]]; ada = true; }
       });
       if (ada) api('setPengaturan', [naik]).catch(function () {});
       prefWhere(); render(); animateBars();
@@ -1104,7 +1106,9 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
      ['prefTarget', 'target', function () { return numVal('prefTarget'); }], ['prefBudget', 'budget', function () { return numVal('prefBudget'); }]
     ].forEach(function (f) {
       if (!prefDirty[f[0]]) return;
-      var v = f[2](); setPrefLocal(f[1], v);
+      var v = f[2]();
+      if (String(v || '') === String(pref[f[1]] || '')) return; // tidak berubah: jangan kirim apa pun
+      setPrefLocal(f[1], v);
       PREF_MAP.forEach(function (m) { if (m[1] === f[1]) { ubah[m[0]] = v || ''; ada = true; } });
     });
     prefDirty = {};
@@ -1561,7 +1565,8 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       setInterval(check, 30 * 60 * 1000);
     }).catch(function () {});
     document.addEventListener('focusout', function () { setTimeout(tryReload, 300); });
-  }
+    // cek berkala: begitu Pengaturan ditutup / isian dikosongkan, versi baru langsung dipakai
+    setInterval(tryReload, 2000);  }
   if (ls('bk_updated')) { ls('bk_updated', null); setTimeout(function () { toast('Aplikasi diperbarui ke versi ' + APP_VERSION + ' ✓'); }, 600); }
 })();
 </script>
