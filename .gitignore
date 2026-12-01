@@ -1,0 +1,11 @@
+# Catatan proyek & backend berisi data pribadi — jangan diunggah ke repo publik
+CLAUDE.md
+CLAUDE.local.md
+Code.gs
+.claude/
+
+# Sampah sistem
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
