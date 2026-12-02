@@ -220,6 +220,14 @@
   .tx { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
   .tx:last-child { border-bottom: 0; }
   .tx .ico { width: 44px; height: 44px; border-radius: 15px; background: var(--green-soft); display: grid; place-items: center; font-size: 19px; flex: none; }
+  .txfoot { padding-top: 6px; text-align: center; }
+  .txfoot .hint { margin: 8px 0 0; }
+  .linkbtn { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--sky); padding: 6px 10px; }
+  .per { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel-2); margin: 0 0 6px; position: relative; }
+  .per .pk { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 999px; background: var(--panel-solid); box-shadow: 0 2px 8px -2px rgba(0,0,0,.18); transition: transform var(--spring-ms) var(--spring); }
+  .per button { position: relative; font-size: 12px; font-weight: 700; padding: 8px 0; border-radius: 999px; color: var(--muted); transition: color .25s; }
+  .per button.on { color: var(--ink); }
+  .donut .ctr .wait { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--lav); animation: spin .8s linear infinite; }
   .tx.tap { cursor: pointer; border-radius: 14px; transition: background .2s; }
   .tx.tap:active { background: var(--panel-2); }
   .xbtn.accent { color: var(--coral); font-weight: 800; font-size: 12px; }
@@ -578,6 +586,8 @@
       <div>
         <div class="card">
           <div class="card-h"><h2 id="donutTitle">Pengeluaranmu</h2><span class="muted" style="font-size:13px" id="monthLbl"></span></div>
+          <div class="per" id="per" role="tablist" aria-label="Periode"><span class="pk"></span><button data-p="hari">Harian</button><button data-p="minggu">Mingguan</button><button data-p="bulan" class="on">Bulanan</button><button data-p="tahun">Tahunan</button></div>
+          <p class="hint" id="perNote" style="margin:0 0 4px;text-align:center" hidden></p>
           <div class="donut"><canvas id="chDonut" role="img" aria-label="Diagram donat per kategori bulan ini"></canvas><div class="ctr"><div><b class="num" id="donutTotal">…</b><span id="donutSub">Total keluar</span></div></div></div>
           <div class="legend" id="legend"></div>
         </div>
@@ -593,7 +603,7 @@
           <div class="chartbox"><canvas id="chNw" role="img" aria-label="Grafik garis aset bersih harian"></canvas></div>
         </div>
         <div class="card">
-          <div class="card-h"><h2>Bulan ini</h2></div>
+          <div class="card-h"><h2 id="duoTitle">Bulan ini</h2></div>
           <div class="duo">
             <div><span>Masuk</span><b class="num pos" id="mBulan">…</b></div>
             <div><span>Keluar</span><b class="num" id="kBulan2">…</b></div>
@@ -905,7 +915,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '12';
+  var APP_VERSION = '13';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -1034,7 +1044,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   function call(action, args, ok) {
     loading(true);
     return api(action, args).then(function (s) {
-      state = s; lastFetch = Date.now();
+      state = s; lastFetch = Date.now(); periodCache = {};
       ls('bk_state', JSON.stringify(s)); ls('bk_time', String(lastFetch));
       loading(false); render(); if (ok) ok(s);
     }).catch(function (e) {
@@ -1065,6 +1075,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     api('getState', []).then(function (s) {
       ls('bk_url', url); ls('bk_key', key);
       state = s; lastFetch = Date.now(); ls('bk_state', JSON.stringify(s)); ls('bk_time', String(lastFetch));
+      periodCache = {}; // data berubah: ring periode diambil ulang
       $('setup').hidden = true; b.disabled = false; b.textContent = 'Masuk';
       render(); animateIn('beranda'); toast('Tersambung ✓'); buzz(); sfx('ok'); loadPref();
     }).catch(function (e) {
@@ -1242,7 +1253,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       buzz(); sfx('tap');
       mode = b.dataset.mode; $('seg').dataset.mode = mode;
       $('seg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      drawCharts();
+      drawDonut();
     };
   });
   $('btnEye').onclick = function () { buzz(); sfx('tap'); hidden = !hidden; ls('bk_hide', hidden ? '1' : '0'); $('eyeUse').setAttribute('href', hidden ? '#i-eyeoff' : '#i-eye'); render(); };
@@ -1315,6 +1326,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   }
   function hapusTx(t) {
     vanish('[data-tx="' + t.id + '"]'); sfx('del');
+    older = older.filter(function (x) { return x.id !== t.id; }); periodCache = {};
     call('deleteTransaksi', [t.id], function () { toast('Transaksi dihapus ✓'); buzz(); }).catch(function () { render(); });
   }
   function hapusHutang(h) {
@@ -1583,8 +1595,6 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     countTo($('kBulan'), state.keluarBulan, rp);
     countTo($('mBulanHome'), state.masukBulan, rp);
     setText('dgRest', !hasTarget ? '—' : hidden ? 'Rp•••••' : short(Math.max(0, pref.target - p.v)));
-    setText('kBulan2', rp(state.keluarBulan));
-    setText('mBulan', rp(state.masukBulan));
     setText('greetSub', !hasTarget ? 'Catat hari ini, tenang nanti.' : p.pct >= 100 ? 'Target ' + pref.tempat + ' tercapai. Luar biasa!' : pref.tempat + ' ' + p.pct.toFixed(1).replace('.', ',') + '% menuju target. Sedikit demi sedikit.');
 
     renderBudget();
@@ -1647,9 +1657,34 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     values.forEach(function (v, i) { s.appendChild(new Option(labels ? labels[i] : v, v)); });
     s.value = values.indexOf(cur) >= 0 ? cur : '';
   }
+  /* transaksi lama (di luar 150 terakhir dari getState), dimuat lewat aksi getTransaksi di Pengaturan.gs */
+  var older = [], olderDone = false, olderBusy = false, showN = 300;
+  function allTx() {
+    if (!older.length) return state.transaksi;
+    var seen = {}; state.transaksi.forEach(function (t) { seen[t.id] = 1; });
+    return state.transaksi.concat(older.filter(function (t) { return !seen[t.id]; }));
+  }
+  function moreExist() { return !olderDone && state && state.transaksi.length >= 150; }
+  function backendErr(e) {
+    var m = e && e.message ? e.message : String(e);
+    toast(/tidak dikenal/i.test(m) ? 'Fitur ini butuh pembaruan Pengaturan.gs di Apps Script.' : /Failed to fetch|Load failed/i.test(m) ? 'Tidak ada koneksi.' : 'Gagal: ' + m);
+  }
+  function loadOlder(semua, btn) {
+    if (olderBusy || !moreExist()) return;
+    olderBusy = true; if (btn) { btn.disabled = true; btn.textContent = 'Memuat…'; }
+    var cur = allTx(), last = cur[cur.length - 1];
+    loading(true);
+    api('getTransaksi', [{ sebelum: last ? last.id : '', batas: semua ? 10000 : 200 }]).then(function (r) {
+      loading(false); olderBusy = false;
+      older = older.concat(r.items || []); if (!r.adaLagi) olderDone = true;
+      showN = Math.max(showN, allTx().length);
+      toast((r.items || []).length ? (r.items.length + ' transaksi lama dimuat' + (olderDone ? ' · semua sudah tampil' : '')) : 'Tidak ada transaksi yang lebih lama');
+      sfx('pop'); renderRiwayat();
+    }).catch(function (e) { loading(false); olderBusy = false; backendErr(e); renderRiwayat(); });
+  }
   function renderRiwayat() {
     if (!state) return;
-    var all = state.transaksi;
+    var all = allTx();
     var months = [], kats = [];
     all.forEach(function (t) {
       var m = t.tanggal.slice(0, 7); if (months.indexOf(m) < 0) months.push(m);
@@ -1695,7 +1730,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     var tl = $('txList'); tl.replaceChildren();
     if (!all.length) tl.appendChild(el('div', 'empty', 'Belum ada transaksi.'));
     else if (!list.length) tl.appendChild(el('div', 'empty', 'Tidak ada transaksi yang cocok.'));
-    var lastDay = '', shown = 0, LIMIT = 300;
+    var lastDay = '', shown = 0, LIMIT = showN;
     list.forEach(function (t) {
       if (shown++ >= LIMIT) return;
       if (t.tanggal !== lastDay) {
@@ -1704,7 +1739,21 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       }
       tl.appendChild(txRow(t));
     });
-    if (list.length > LIMIT) tl.appendChild(el('div', 'empty', 'Menampilkan ' + LIMIT + ' dari ' + list.length + '. Pakai saringan bulan untuk melihat sisanya.'));
+    // bawah daftar: tampilkan lebih banyak / muat transaksi lama dari spreadsheet
+    var foot = el('div', 'txfoot');
+    if (list.length > LIMIT) {
+      var b1 = el('button', 'btn ghost', 'Tampilkan ' + Math.min(200, list.length - LIMIT) + ' lagi');
+      b1.onclick = function () { buzz(); sfx('tap'); showN += 200; renderRiwayat(); };
+      foot.appendChild(b1);
+    } else if (moreExist()) {
+      foot.appendChild(el('p', 'hint', filtered ? 'Pencarian baru mencakup ' + all.length + ' transaksi terbaru. Transaksi yang lebih lama masih di spreadsheet.' : 'Menampilkan ' + all.length + ' transaksi terbaru.'));
+      var b2 = el('button', 'btn ghost', 'Muat 200 transaksi lebih lama');
+      b2.onclick = function () { buzz(); loadOlder(false, b2); };
+      var b3 = el('button', 'linkbtn', filtered ? 'Cari di semua transaksi' : 'Muat semua');
+      b3.onclick = function () { buzz(); loadOlder(true, b3); };
+      foot.appendChild(b2); foot.appendChild(b3);
+    } else if (older.length) foot.appendChild(el('p', 'hint', 'Semua ' + all.length + ' transaksi sudah tampil.'));
+    if (foot.childNodes.length) tl.appendChild(foot);
   }
   var fTimer = null;
   $('fQ').addEventListener('input', function () { clearTimeout(fTimer); fTimer = setTimeout(renderRiwayat, 150); });
@@ -1725,16 +1774,6 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     row.after(f);
   }
 
-  function monthRows(jenis) {
-    var bulan = state.hariIni.slice(0, 7), per = {};
-    state.transaksi.forEach(function (t) {
-      if (t.tanggal.slice(0, 7) !== bulan) return;
-      if (jenis === 'keluar' ? !isExpense(t) : t.jenis !== 'Masuk') return;
-      var k = t.kategori || 'Lainnya'; per[k] = (per[k] || 0) + t.nominal;
-    });
-    return Object.keys(per).map(function (k) { return { kategori: k, total: per[k] }; }).sort(function (a, b) { return b.total - a.total; });
-  }
-
   function drawCharts() {
     if (!state) return;
     if (typeof Chart === 'undefined') { setTimeout(drawCharts, 300); return; }
@@ -1748,21 +1787,105 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     else Chart.defaults.animation.duration = 0;
     var tip = { backgroundColor: ink, titleColor: cssVar('--bg'), bodyColor: cssVar('--bg'), padding: 10, cornerRadius: 12, displayColors: false, titleFont: { weight: '700' } };
 
-    setText('monthLbl', BULAN_P[+state.hariIni.slice(5, 7) - 1] + ' ' + state.hariIni.slice(0, 4));
-    var rows = mode === 'keluar' ? (state.kategori && state.kategori.length ? state.kategori.slice() : monthRows('keluar')) : monthRows('masuk');
-    if (rows.length > 8) { var rest = rows.slice(7).reduce(function (a, r) { return a + r.total; }, 0); rows = rows.slice(0, 7).concat([{ kategori: 'Lainnya', total: rest }]); }
-    var total = rows.reduce(function (a, r) { return a + r.total; }, 0);
+    drawDonut(tip, PAL, muted, grid);
+    var days = []; for (var i = 6; i >= 0; i--) days.push(addDays(state.hariIni, -i));
+    var perDay = {}; allTx().forEach(function (t) { if (isExpense(t)) perDay[t.tanggal] = (perDay[t.tanggal] || 0) + t.nominal; });
+    var vals = days.map(function (d) { return perDay[d] || 0; });
+    var cfgT = TREND_CFG(days, vals, tip, grid);
+    var s = state.series || [];
+    var cfgN = NW_CFG(s, tip, grid);
+    var nd = $('nwDot'); if (nd) nd.classList.remove('on');
+    [['chTrend', cfgT], ['chNw', cfgN]].forEach(function (q) {
+      // hentikan animasi yang masih berjalan sebelum grafik diganti, supaya animator Chart.js tidak macet
+      if (charts[q[0]]) { try { charts[q[0]].stop(); } catch (e) {} charts[q[0]].destroy(); }
+      charts[q[0]] = new Chart($(q[0]), q[1]);
+    });
+    if (!motion) nwDot(charts.chNw);
+  }
+
+  /* ---------- ring: periode harian / mingguan / bulanan / tahunan ---------- */
+  var period = ls('bk_period') || 'bulan', periodCache = {}, periodBusy = {};
+  function periodRange(p) {
+    var h = state.hariIni;
+    if (p === 'hari') return [h, h];
+    if (p === 'minggu') { var dw = new Date(h + 'T00:00:00').getDay(); return [addDays(h, -((dw + 6) % 7)), h]; } // Senin s.d. hari ini
+    if (p === 'tahun') return [h.slice(0, 4) + '-01-01', h];
+    return [h.slice(0, 7) + '-01', h];
+  }
+  var PER_NAMA = { hari: 'hari ini', minggu: 'minggu ini', bulan: 'bulan ini', tahun: 'tahun ini' };
+  function periodLabel(p, r) {
+    if (p === 'hari') return 'Hari ini · ' + tglId(r[0]);
+    if (p === 'minggu') return tglId(r[0]) + ' – ' + tglId(r[1]);
+    if (p === 'tahun') return 'Tahun ' + r[0].slice(0, 4);
+    return BULAN_P[+r[0].slice(5, 7) - 1] + ' ' + r[0].slice(0, 4);
+  }
+  // transaksi dalam periode: dari data yang sudah dimuat bila lengkap, kalau tidak diambil dari spreadsheet
+  function periodTx(p) {
+    var r = periodRange(p), key = p + r[0], all = allTx();
+    var local = all.filter(function (t) { return t.tanggal >= r[0] && t.tanggal <= r[1]; });
+    var oldest = all.reduce(function (m, t) { return t.tanggal < m ? t.tanggal : m; }, '9999');
+    if (!moreExist() || oldest < r[0]) return { list: local };
+    if (periodCache[key]) return periodCache[key];
+    if (!periodBusy[key]) {
+      periodBusy[key] = true;
+      api('getTransaksi', [{ dari: r[0], sampai: r[1], batas: 10000 }]).then(function (res) {
+        periodBusy[key] = false; periodCache[key] = { list: res.items || [] }; if (current === 'analitik' && period === p) drawDonut();
+      }).catch(function (e) {
+        periodBusy[key] = false;
+        periodCache[key] = { list: local, partial: /tidak dikenal/i.test(e && e.message) ? 'Hanya dari ' + all.length + ' transaksi terbaru. Perbarui Pengaturan.gs untuk data lengkap.' : 'Gagal memuat data lengkap, menampilkan ' + all.length + ' transaksi terbaru.' };
+        if (current === 'analitik' && period === p) drawDonut();
+      });
+    }
+    return { list: local, loading: true };
+  }
+  function sumRows(list, jenis) {
+    var per = {};
+    list.forEach(function (t) {
+      if (jenis === 'keluar' ? !isExpense(t) : t.jenis !== 'Masuk') return;
+      var k = t.kategori || 'Lainnya'; per[k] = (per[k] || 0) + t.nominal;
+    });
+    return Object.keys(per).map(function (k) { return { kategori: k, total: per[k] }; }).sort(function (a, b) { return b.total - a.total; });
+  }
+  function placePk() {
+    var i = ['hari', 'minggu', 'bulan', 'tahun'].indexOf(period);
+    $('per').querySelector('.pk').style.transform = 'translateX(calc(' + i * 100 + '% + ' + i * 4 + 'px))';
+    $('per').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === period); });
+  }
+  $('per').querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () { if (period === b.dataset.p) return; buzz(); sfx('tap'); period = b.dataset.p; ls('bk_period', period); placePk(); drawDonut(); };
+  });
+
+  function drawDonut(tip, PAL, muted, grid) {
+    if (!state || typeof Chart === 'undefined') return;
+    PAL = PAL || palette(); muted = muted || cssVar('--muted');
+    grid = grid || (dark ? 'rgba(255,255,255,.06)' : 'rgba(23,33,27,.06)');
+    tip = tip || { backgroundColor: cssVar('--ink'), titleColor: cssVar('--bg'), bodyColor: cssVar('--bg'), padding: 10, cornerRadius: 12, displayColors: false, titleFont: { weight: '700' } };
+    placePk();
+    var r = periodRange(period), pt = periodTx(period), nama = PER_NAMA[period];
+    setText('monthLbl', periodLabel(period, r));
+    var note = $('perNote'); note.hidden = !pt.partial; note.textContent = pt.partial || '';
+    var keluarRows = period === 'bulan' && state.kategori && state.kategori.length ? state.kategori.slice() : sumRows(pt.list, 'keluar');
+    var masukRows = sumRows(pt.list, 'masuk');
+    var rows = mode === 'keluar' ? keluarRows : masukRows;
+    // kartu Masuk/Keluar ikut periode
+    var tK = period === 'bulan' ? state.keluarBulan : keluarRows.reduce(function (a, x) { return a + x.total; }, 0);
+    var tM = period === 'bulan' && !pt.loading ? Math.max(state.masukBulan, masukRows.reduce(function (a, x) { return a + x.total; }, 0)) : masukRows.reduce(function (a, x) { return a + x.total; }, 0);
+    setText('duoTitle', nama.charAt(0).toUpperCase() + nama.slice(1));
+    setText('kBulan2', rp(tK)); setText('mBulan', rp(tM));
+    if (rows.length > 8) { var rest = rows.slice(7).reduce(function (a, x) { return a + x.total; }, 0); rows = rows.slice(0, 7).concat([{ kategori: 'Lainnya', total: rest }]); }
+    var total = rows.reduce(function (a, x) { return a + x.total; }, 0);
     setText('donutTitle', mode === 'keluar' ? 'Pengeluaranmu' : 'Pemasukanmu');
-    $('donutTotal')._v = 0; countTo($('donutTotal'), total, rp);
-    setText('donutSub', mode === 'keluar' ? 'Total keluar' : 'Total masuk');
-    var colorOf = function (r, i) { return r.kategori === 'Tidak tercatat' ? muted : PAL[i % PAL.length]; };
+    if (pt.loading) { var w = $('donutTotal'); w._v = undefined; w.replaceChildren(el('span', 'wait')); }
+    else { $('donutTotal')._v = 0; countTo($('donutTotal'), total, rp); }
+    setText('donutSub', pt.loading ? 'Memuat ' + nama + '…' : (mode === 'keluar' ? 'Total keluar' : 'Total masuk'));
+    var colorOf = function (x, i) { return x.kategori === 'Tidak tercatat' ? muted : PAL[i % PAL.length]; };
     var lg = $('legend'); lg.replaceChildren();
-    rows.forEach(function (r, i) {
-      var d = el('div'); d.style.animationDelay = (350 + i * 70) + 'ms'; var sw = el('i'); sw.style.background = colorOf(r, i);
-      d.appendChild(sw); d.appendChild(el('span', 'nm', r.kategori)); d.appendChild(el('b', null, total ? Math.round(r.total / total * 100) + '%' : '0%'));
+    rows.forEach(function (x, i) {
+      var d = el('div'); d.style.animationDelay = (350 + i * 70) + 'ms'; var sw = el('i'); sw.style.background = colorOf(x, i);
+      d.appendChild(sw); d.appendChild(el('span', 'nm', x.kategori)); d.appendChild(el('b', null, total ? Math.round(x.total / total * 100) + '%' : '0%'));
       lg.appendChild(d);
     });
-    if (!rows.length) lg.appendChild(el('div', 'muted', 'Belum ada data bulan ini.'));
+    if (!rows.length && !pt.loading) lg.appendChild(el('div', 'muted', 'Belum ada data ' + nama + '.'));
     var cfgD = {
       type: 'doughnut',
       data: { labels: rows.map(function (r) { return r.kategori; }),
@@ -1777,16 +1900,19 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     if (mode === 'keluar' && rows.length) {
       var top = rows[0], share = Math.round(top.total / total * 100);
       setText('insTitle', top.kategori + ' paling besar: ' + share + '%');
-      setText('insText', rp(top.total) + ' dari ' + rp(total) + ' bulan ini. ' + (top.kategori === 'Makan' || top.kategori === 'Kopi & minum' ? 'Makan dari pondok bisa memangkasnya.' : 'Cek apakah semuanya memang perlu.'));
+      setText('insText', rp(top.total) + ' dari ' + rp(total) + ' ' + nama + '. ' + (top.kategori === 'Makan' || top.kategori === 'Kopi & minum' ? 'Makan dari pondok bisa memangkasnya.' : 'Cek apakah semuanya memang perlu.'));
     } else if (mode === 'masuk' && rows.length) {
       setText('insTitle', 'Sumber terbesar: ' + rows[0].kategori);
       setText('insText', pref.tempat ? 'Sisihkan dulu bagian untuk ' + pref.tempat + ' sebelum uangnya terpakai.' : 'Sisihkan dulu bagian tabungan sebelum uangnya terpakai.');
-    } else { setText('insTitle', 'Belum ada data bulan ini'); setText('insText', 'Catat transaksi pertamamu lewat tombol ＋.'); }
+    } else if (pt.loading) { setText('insTitle', 'Mengambil data ' + nama + '…'); setText('insText', 'Sebentar, sedang dibaca dari spreadsheet.'); }
+    else { setText('insTitle', 'Belum ada data ' + nama); setText('insText', 'Catat transaksi lewat tombol ＋.'); }
 
-    var days = []; for (var i = 6; i >= 0; i--) days.push(addDays(state.hariIni, -i));
-    var perDay = {}; state.transaksi.forEach(function (t) { if (isExpense(t)) perDay[t.tanggal] = (perDay[t.tanggal] || 0) + t.nominal; });
-    var vals = days.map(function (d) { return perDay[d] || 0; });
-    var cfgT = {
+    if (charts.chDonut) { try { charts.chDonut.stop(); } catch (e) {} charts.chDonut.destroy(); }
+    charts.chDonut = new Chart($('chDonut'), cfgD);
+  }
+
+  function TREND_CFG(days, vals, tip, grid) {
+    return {
       type: 'bar',
       data: { labels: days.map(function (d, i) { return i === 6 ? 'Hari ini' : String(+d.slice(8, 10)); }),
         datasets: [{ data: vals,
@@ -1804,8 +1930,9 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
         scales: { y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { maxTicksLimit: 4, callback: function (v) { return hidden ? '' : short(v); } } },
           x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 }, maxRotation: 0 } } } }
     };
+  }
 
-    var s = state.series || [];
+  function NW_CFG(s, tip, grid) {
     var ctx = $('chNw').getContext('2d');
     var grad = ctx.createLinearGradient(0, 0, 0, 200);
     grad.addColorStop(0, dark ? 'rgba(165,150,255,.30)' : 'rgba(122,104,240,.18)');
@@ -1841,14 +1968,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
         scales: { y: { grid: { color: grid }, border: { display: false }, ticks: { maxTicksLimit: 4, callback: function (v) { return hidden ? '' : short(v); } } },
           x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } } } }
     };
-
-    var nd = $('nwDot'); if (nd) nd.classList.remove('on');
-    [['chDonut', cfgD], ['chTrend', cfgT], ['chNw', cfgN]].forEach(function (q) {
-      // hentikan animasi yang masih berjalan sebelum grafik diganti, supaya animator Chart.js tidak macet
-      if (charts[q[0]]) { try { charts[q[0]].stop(); } catch (e) {} charts[q[0]].destroy(); }
-      charts[q[0]] = new Chart($(q[0]), q[1]);
-    });
-    if (!motion) nwDot(charts.chNw);
+    return cfgN;
   }
   // titik berdenyut di ujung garis aset bersih
   function nwDot(ch) {
