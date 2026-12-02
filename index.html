@@ -112,6 +112,36 @@
     .hero .orb2 { animation: float 12s ease-in-out infinite alternate-reverse; }
     @keyframes float { from { transform: translate(0,0) scale(1); } to { transform: translate(-26px, 18px) scale(1.12); } }
   }
+  .hero { background-size: 220% 220%; }
+  .spark { display: block; width: 100%; height: 54px; margin: 10px 0 -6px; overflow: visible; }
+  .spdot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 0 0 rgba(255,243,176,.7); pointer-events: none; }
+  /* kilau yang menyapu batang progres */
+  .track > div, .bud .btrack > div { position: relative; overflow: hidden; }
+  .track > div::after, .bud .btrack > div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.55) 50%, transparent 80%); transform: translateX(-100%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero { animation: heroShift 16s ease-in-out infinite alternate; }
+    @keyframes heroShift { from { background-position: 0% 30%; } to { background-position: 100% 70%; } }
+    .spdot { animation: beat 2.2s ease-out infinite; }
+    @keyframes beat { 0% { box-shadow: 0 0 0 0 rgba(255,243,176,.75); transform: scale(1); } 40% { transform: scale(1.25); } 70% { box-shadow: 0 0 0 12px rgba(255,243,176,0); transform: scale(1); } 100% { box-shadow: 0 0 0 0 rgba(255,243,176,0); } }
+    .track > div::after, .bud .btrack > div::after { animation: sheen 3.4s ease-in-out 1.4s infinite; }
+    @keyframes sheen { 0% { transform: translateX(-100%); } 45%, 100% { transform: translateX(100%); } }
+    body::before { animation: drift 38s ease-in-out infinite alternate; }
+    @keyframes drift { from { transform: translate(0, 0) scale(1); } 50% { transform: translate(-3%, 2%) scale(1.05); } to { transform: translate(2%, -2%) scale(1.02); } }
+    .dg::before, .dg::after { content: '✦'; position: absolute; z-index: -1; color: var(--lime-ink); opacity: 0; animation: twinkle 3.2s ease-in-out infinite; }
+    .dg::before { right: 34%; top: 16px; font-size: 13px; }
+    .dg::after { right: 22%; top: 58px; font-size: 9px; animation-delay: 1.5s; }
+    @keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0); } 50% { opacity: .55; transform: scale(1) rotate(45deg); } }
+    .insight .leaf { animation: sway 3.6s ease-in-out infinite; transform-origin: 50% 80%; }
+    @keyframes sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+    .act .sq svg.i { transition: transform var(--spring-ms) var(--spring); }
+    .act:active .sq svg.i { transform: scale(1.18) rotate(-8deg); }
+    .legend div { animation: lgIn .55s var(--ease) both; }
+    @keyframes lgIn { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+    .ndot { animation: beat2 2.2s ease-out infinite; }
+    @keyframes beat2 { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 65%, transparent); } 70%, 100% { box-shadow: 0 0 0 13px transparent; } }
+  }
+  .ndot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .4s; }
+  .ndot.on { opacity: 1; }
   .hero .row { display: flex; justify-content: space-between; align-items: center; }
   .hero .lbl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--on-green-muted); }
   .eye { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.1); color: var(--on-green); transition: background .2s; }
@@ -389,6 +419,15 @@
           </div>
           <div class="big num" id="nw"><span class="skel">Rp000.000.000</span></div>
           <div style="font-size:12px;color:var(--on-green-muted)" id="nwPiutang"></div>
+          <svg class="spark" id="spark" viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="spStroke" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#9fd9ff" stop-opacity=".5"/><stop offset=".6" stop-color="#c4ec93"/><stop offset="1" stop-color="#fff3b0"/></linearGradient>
+              <linearGradient id="spFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c4ec93" stop-opacity=".28"/><stop offset="1" stop-color="#c4ec93" stop-opacity="0"/></linearGradient>
+            </defs>
+            <path id="spArea" fill="url(#spFill)" d=""/>
+            <path id="spLine" fill="none" stroke="url(#spStroke)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" d=""/>
+          </svg>
+          <span class="spdot" id="spDot" hidden></span>
           <div class="sub3">
             <div><span>Total aset</span><b class="num" id="asetTot"><span class="skel">0,0 jt</span></b></div>
             <div><span>Hutang</span><b class="num" id="hutTot"><span class="skel">0,0 jt</span></b></div>
@@ -786,7 +825,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '8';
+  var APP_VERSION = '9';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -1000,6 +1039,15 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     for (var j = 0; j < rows.length && j < 10; j++) {
       rows[j].animate([{ opacity: 0, transform: 'translateX(14px)' }, { opacity: 1, transform: 'none' }],
         { duration: 420, delay: (delay || 0) + 160 + j * 35, easing: SP_PAGE.easing, fill: 'backwards' });
+    }
+    // kantong saldo meluncur masuk dari kanan, ikonnya memantul
+    var pk = sec.querySelectorAll('.pocket');
+    for (var k = 0; k < pk.length && k < 6; k++) {
+      pk[k].animate([{ opacity: 0, transform: 'translateX(40px) scale(.94)' }, { opacity: 1, transform: 'none' }],
+        { duration: SP_PAGE.ms + 100, delay: (delay || 0) + 220 + k * 70, easing: SP_PAGE.easing, fill: 'backwards' });
+      var dt = pk[k].querySelector('.dot');
+      if (dt) dt.animate([{ transform: 'scale(0) rotate(-30deg)' }, { transform: 'scale(1.15) rotate(6deg)', offset: .7 }, { transform: 'none' }],
+        { duration: 600, delay: (delay || 0) + 320 + k * 70, easing: 'ease-out', fill: 'backwards' });
     }
   }
   // perayaan kecil: titik-titik warna memercik dari satu titik
@@ -1358,8 +1406,44 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     $('budLeft').replaceWith(left); left.id = 'budLeft';
     $('budDay').replaceWith(day); day.id = 'budDay';
   }
+  // garis tren aset bersih di kartu hero: tergambar dari kiri ke kanan, titik ujung berdenyut
+  var sparkKey = '';
+  function drawSpark(force) {
+    var s = (state.series || []).slice(-30), line = $('spLine'), area = $('spArea'), dot = $('spDot');
+    if (s.length < 2 || hidden) { line.setAttribute('d', ''); area.setAttribute('d', ''); dot.hidden = true; return; }
+    var vals = s.map(function (q) { return q.nilai; }), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    if (mx === mn) { mx += 1; mn -= 1; }
+    var W = 300, H = 54, pad = 6;
+    var pts = vals.map(function (v, i) { return [i / (vals.length - 1) * W, pad + (1 - (v - mn) / (mx - mn)) * (H - pad * 2)]; });
+    // kurva halus (Catmull-Rom → Bezier)
+    var d = 'M' + pts[0][0] + ',' + pts[0][1];
+    for (var i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ' C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ',' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1) + ' ' +
+        (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ',' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1) + ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+    }
+    line.setAttribute('d', d); area.setAttribute('d', d + ' L' + W + ',' + H + ' L0,' + H + ' Z');
+    var key = d + current;
+    var placeDot = function () {
+      var svg = $('spark'), hero = svg.closest('.hero'), sr = svg.getBoundingClientRect(), hr = hero.getBoundingClientRect();
+      var last = pts[pts.length - 1];
+      dot.style.left = (sr.left - hr.left + last[0] / W * sr.width) + 'px';
+      dot.style.top = (sr.top - hr.top + last[1] / H * sr.height) + 'px';
+      dot.hidden = false;
+    };
+    if (!motion || !line.animate || (!force && key === sparkKey)) { placeDot(); return; }
+    sparkKey = key;
+    var len = line.getTotalLength ? line.getTotalLength() : 600;
+    dot.hidden = true;
+    line.style.strokeDasharray = len; line.style.strokeDashoffset = len;
+    var a = line.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 1400, delay: 250, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'forwards' });
+    area.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: 900, fill: 'backwards' });
+    a.onfinish = function () { line.style.strokeDasharray = ''; line.style.strokeDashoffset = ''; placeDot(); if (dot.animate) dot.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'cubic-bezier(.34,1.56,.64,1)' }); };
+  }
+  window.addEventListener('resize', function () { if (state) drawSpark(false); });
   function animateBars() {
     if (!state) return;
+    drawSpark(true);
     var bar = $('dgBar'), p = dgPct();
     bar.style.width = '0%';
     requestAnimationFrame(function () { requestAnimationFrame(function () { bar.style.width = Math.max(p.pct, 1.5) + '%'; }); });
@@ -1370,6 +1454,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     syncParser();
     setText('greetName', pref.nama || 'Buku Keuangan');
     countTo($('nw'), state.netWorth, rp);
+    if (current === 'beranda') drawSpark(false);
     setText('asetTot', hidden ? '•••' : short(state.asetTotal));
     setText('hutTot', hidden ? '•••' : short(state.hutangTotal));
     setText('piuTot', hidden ? '•••' : short(state.piutangTotal));
@@ -1560,7 +1645,9 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     var grid = dark ? 'rgba(255,255,255,.06)' : 'rgba(23,33,27,.06)';
     Chart.defaults.color = muted; Chart.defaults.borderColor = grid;
     Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
-    Chart.defaults.animation = motion ? { duration: 900, easing: 'easeOutQuart' } : false;
+    // ubah isinya saja; mengganti objek bawaan membuat animasi warna Chart.js kehilangan jenisnya lalu macet
+    if (motion) { Chart.defaults.animation.duration = 900; Chart.defaults.animation.easing = 'easeOutQuart'; }
+    else Chart.defaults.animation.duration = 0;
     var tip = { backgroundColor: ink, titleColor: cssVar('--bg'), bodyColor: cssVar('--bg'), padding: 10, cornerRadius: 12, displayColors: false, titleFont: { weight: '700' } };
 
     setText('monthLbl', BULAN_P[+state.hariIni.slice(5, 7) - 1] + ' ' + state.hariIni.slice(0, 4));
@@ -1568,12 +1655,12 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     if (rows.length > 8) { var rest = rows.slice(7).reduce(function (a, r) { return a + r.total; }, 0); rows = rows.slice(0, 7).concat([{ kategori: 'Lainnya', total: rest }]); }
     var total = rows.reduce(function (a, r) { return a + r.total; }, 0);
     setText('donutTitle', mode === 'keluar' ? 'Pengeluaranmu' : 'Pemasukanmu');
-    setText('donutTotal', rp(total));
+    $('donutTotal')._v = 0; countTo($('donutTotal'), total, rp);
     setText('donutSub', mode === 'keluar' ? 'Total keluar' : 'Total masuk');
     var colorOf = function (r, i) { return r.kategori === 'Tidak tercatat' ? muted : PAL[i % PAL.length]; };
     var lg = $('legend'); lg.replaceChildren();
     rows.forEach(function (r, i) {
-      var d = el('div'); var sw = el('i'); sw.style.background = colorOf(r, i);
+      var d = el('div'); d.style.animationDelay = (350 + i * 70) + 'ms'; var sw = el('i'); sw.style.background = colorOf(r, i);
       d.appendChild(sw); d.appendChild(el('span', 'nm', r.kategori)); d.appendChild(el('b', null, total ? Math.round(r.total / total * 100) + '%' : '0%'));
       lg.appendChild(d);
     });
@@ -1583,8 +1670,9 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       data: { labels: rows.map(function (r) { return r.kategori; }),
         datasets: [{ data: rows.length ? rows.map(function (r) { return r.total; }) : [1],
           backgroundColor: rows.length ? rows.map(colorOf) : [grid],
-          borderColor: cssVar('--panel-solid'), borderWidth: 3, borderRadius: 8, spacing: 2, hoverOffset: 6 }] },
-      options: { cutout: '72%', maintainAspectRatio: false, animation: motion ? { animateRotate: true, duration: 1000, easing: 'easeOutQuart' } : false,
+          borderColor: cssVar('--panel-solid'), borderWidth: 3, borderRadius: 8, spacing: 2, hoverOffset: 12 }] },
+      options: { cutout: '72%', maintainAspectRatio: false, layout: { padding: 8 },
+        animation: motion ? { animateRotate: true, animateScale: true, duration: 1300, easing: 'easeOutBack' } : false,
         plugins: { legend: { display: false }, tooltip: Object.assign({}, tip, { enabled: !!rows.length, callbacks: { label: function (c) { return c.label + ': ' + rp(c.parsed); } } }) } }
     };
 
@@ -1603,8 +1691,18 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     var cfgT = {
       type: 'bar',
       data: { labels: days.map(function (d, i) { return i === 6 ? 'Hari ini' : String(+d.slice(8, 10)); }),
-        datasets: [{ data: vals, backgroundColor: days.map(function (d, i) { return i === 6 ? green : (dark ? '#2b3a30' : '#d6e3d9'); }), hoverBackgroundColor: green, borderRadius: 10, borderSkipped: false, maxBarThickness: 34 }] },
-      options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: Object.assign({}, tip, { callbacks: { label: function (c) { return rp(c.parsed.y); } } }) },
+        datasets: [{ data: vals,
+          // batang hari ini bergradasi koral→merah muda, sisanya biru lembut
+          backgroundColor: function (c) {
+            var ch = c.chart, a = ch.chartArea;
+            if (c.dataIndex !== 6) return dark ? 'rgba(108,180,245,.28)' : 'rgba(47,142,224,.22)';
+            if (!a) return cssVar('--coral');
+            var g = ch.ctx.createLinearGradient(0, a.bottom, 0, a.top); g.addColorStop(0, cssVar('--coral')); g.addColorStop(1, cssVar('--pink')); return g;
+          },
+          hoverBackgroundColor: cssVar('--sky'), borderRadius: 10, borderSkipped: false, maxBarThickness: 34 }] },
+      options: { maintainAspectRatio: false,
+        animation: motion ? { duration: 900, easing: 'easeOutBack', delay: function (c) { return c.type === 'data' && c.mode === 'default' ? 150 + c.dataIndex * 90 : 0; } } : false,
+        plugins: { legend: { display: false }, tooltip: Object.assign({}, tip, { callbacks: { label: function (c) { return rp(c.parsed.y); } } }) },
         scales: { y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { maxTicksLimit: 4, callback: function (v) { return hidden ? '' : short(v); } } },
           x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 }, maxRotation: 0 } } } }
     };
@@ -1612,21 +1710,58 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     var s = state.series || [];
     var ctx = $('chNw').getContext('2d');
     var grad = ctx.createLinearGradient(0, 0, 0, 200);
-    grad.addColorStop(0, dark ? 'rgba(169,219,120,.28)' : 'rgba(31,74,55,.18)');
+    grad.addColorStop(0, dark ? 'rgba(165,150,255,.30)' : 'rgba(122,104,240,.18)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
+    // garis tergambar titik demi titik (total ±1,4 detik)
+    var stepMs = s.length ? Math.max(12, 1400 / s.length) : 0;
+    // harus selalu angka: nilai bukan-angka membuat animator Chart.js macet
+    var prevY = function (c) {
+      var y;
+      try {
+        if (c.index === 0) y = c.chart.scales.y.getPixelForValue(c.chart.scales.y.min);
+        else y = c.chart.getDatasetMeta(c.datasetIndex).data[c.index - 1].getProps(['y'], true).y;
+      } catch (e) {}
+      if (typeof y !== 'number' || !isFinite(y)) y = c.chart && c.chart.chartArea ? c.chart.chartArea.bottom : 0;
+      return y;
+    };
+    var progressive = {
+      x: { type: 'number', easing: 'linear', duration: stepMs, from: NaN, delay: function (c) { if (c.type !== 'data' || c.xStarted) return 0; c.xStarted = true; return 200 + c.index * stepMs; } },
+      y: { type: 'number', easing: 'linear', duration: stepMs, from: prevY, delay: function (c) { if (c.type !== 'data' || c.yStarted) return 0; c.yStarted = true; return 200 + c.index * stepMs; } }
+    };
     var cfgN = {
       type: 'line',
       data: { labels: s.map(function (q) { return tglId(q.tanggal); }),
-        datasets: [{ data: s.map(function (q) { return q.nilai; }), borderColor: green, backgroundColor: grad, fill: true, borderWidth: 2.5, pointRadius: s.length > 20 ? 0 : 3, pointHoverRadius: 6, pointBackgroundColor: green, pointBorderColor: cssVar('--panel-solid'), pointBorderWidth: 2, tension: 0 }] },
-      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: Object.assign({}, tip, { callbacks: { label: function (c) { return rp(c.parsed.y); } } }) },
+        datasets: [{ data: s.map(function (q) { return q.nilai; }),
+          borderColor: function (c) {
+            var a = c.chart.chartArea; if (!a) return cssVar('--lav');
+            var g = c.chart.ctx.createLinearGradient(a.left, 0, a.right, 0); g.addColorStop(0, cssVar('--sky')); g.addColorStop(.6, cssVar('--lav')); g.addColorStop(1, cssVar('--pink')); return g;
+          },
+          backgroundColor: grad, fill: true, borderWidth: 3, pointRadius: s.length > 20 ? 0 : 3, pointHoverRadius: 6, pointBackgroundColor: cssVar('--lav'), pointBorderColor: cssVar('--panel-solid'), pointBorderWidth: 2, tension: .35, cubicInterpolationMode: 'monotone' }] },
+      options: { maintainAspectRatio: false,
+        animations: motion ? progressive : undefined, animation: motion ? { onComplete: function (e) { if (!e.initial) return; nwDot(e.chart); } } : false,
+        interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: Object.assign({}, tip, { callbacks: { label: function (c) { return rp(c.parsed.y); } } }) },
         scales: { y: { grid: { color: grid }, border: { display: false }, ticks: { maxTicksLimit: 4, callback: function (v) { return hidden ? '' : short(v); } } },
           x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } } } }
     };
 
+    var nd = $('nwDot'); if (nd) nd.classList.remove('on');
     [['chDonut', cfgD], ['chTrend', cfgT], ['chNw', cfgN]].forEach(function (q) {
-      if (charts[q[0]]) charts[q[0]].destroy();
+      // hentikan animasi yang masih berjalan sebelum grafik diganti, supaya animator Chart.js tidak macet
+      if (charts[q[0]]) { try { charts[q[0]].stop(); } catch (e) {} charts[q[0]].destroy(); }
       charts[q[0]] = new Chart($(q[0]), q[1]);
     });
+    if (!motion) nwDot(charts.chNw);
+  }
+  // titik berdenyut di ujung garis aset bersih
+  function nwDot(ch) {
+    if (!ch) return;
+    var meta = ch.getDatasetMeta(0), last = meta.data[meta.data.length - 1];
+    if (!last) return;
+    var box = $('chNw').parentNode, d = $('nwDot');
+    if (!d) { d = el('span', 'ndot'); d.id = 'nwDot'; box.appendChild(d); }
+    d.style.left = last.x + 'px'; d.style.top = last.y + 'px';
+    d.style.background = cssVar('--pink'); d.style.color = cssVar('--pink');
+    d.classList.add('on');
   }
   if (mq && mq.addEventListener) mq.addEventListener('change', function (e) { dark = e.matches; if (current === 'analitik') drawCharts(); });
 
