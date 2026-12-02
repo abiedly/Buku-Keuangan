@@ -18,6 +18,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script>
+  // pasang tanda "terkunci" sebelum halaman tergambar, supaya saldo tidak sempat terlihat
+  try { if (localStorage.getItem('bk_lock') === '1' && localStorage.getItem('bk_lock_cred') && localStorage.getItem('bk_key')) document.documentElement.classList.add('locked'); } catch (e) {}
+</script>
 <style>
   :root {
     --bg: #f2f0e9; --panel: rgba(251,250,246,.97); --panel-solid: #fbfaf6; --panel-2: #f4f2eb; --ink: #17211b; --muted: #6f746d; --line: rgba(23,33,27,.08);
@@ -340,6 +344,60 @@
   .kv { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .kv span:last-child { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 
+  /* layar kunci */
+  #lock { position: fixed; inset: 0; z-index: 80; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #f3f6ef; overflow: hidden;
+    padding: calc(24px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom)); background: rgba(16,36,28,.9); -webkit-backdrop-filter: blur(30px) saturate(1.2); backdrop-filter: blur(30px) saturate(1.2); }
+  html.locked #lock, #lock.on { display: flex; }
+  html.locked .wrap, html.locked nav.tabbar, html.locked .sheet, html.locked .scrim, html.locked #setup { visibility: hidden; }
+  html.locked body { overflow: hidden; }
+  #lock .lb { position: absolute; width: 420px; height: 420px; border-radius: 50%; filter: blur(80px); opacity: .45; pointer-events: none; }
+  #lock .lb1 { background: #f2683f; left: -170px; top: -150px; }
+  #lock .lb2 { background: #7a68f0; right: -170px; bottom: -160px; }
+  #lock .lb3 { background: #1fa874; left: 30%; top: 42%; width: 260px; height: 260px; opacity: .3; }
+  #lock > *:not(.lb) { position: relative; }
+  #lock .lgo { width: 58px; height: 58px; border-radius: 18px; background: rgba(255,255,255,.1); display: grid; place-items: center; margin-bottom: 14px; }
+  #lock .lname { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+  #lock .lclock { font-family: var(--serif); font-size: 80px; font-weight: 400; letter-spacing: -.02em; line-height: 1; margin: 18px 0 6px; }
+  #lock .ldate { opacity: .7; font-size: 15px; }
+  #lock .lbtn { margin-top: 46px; display: flex; gap: 10px; align-items: center; padding: 16px 26px; border-radius: 999px; background: #f3f6ef; color: #16281f; font-weight: 800; font-size: 16px; }
+  #lock .lbtn svg.i { width: 24px; height: 24px; }
+  #lock .lmsg { min-height: 20px; margin-top: 14px; font-size: 13.5px; opacity: .85; max-width: 320px; }
+  #lock .llink { margin-top: 4px; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; opacity: .7; padding: 8px; }
+  #lock .llink.hot { opacity: 1; font-weight: 800; }
+  #lock .llink.hidden { display: none; }
+  #lock .lcode { display: none; width: 100%; max-width: 320px; margin-top: 10px; gap: 8px; flex-direction: column; }
+  #lock.code .lcode { display: flex; }
+  #lock.code .lbtn { margin-top: 30px; }
+  #lock .lcode input { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); color: #f3f6ef; text-align: center; }
+  #lock .lcode input::placeholder { color: rgba(243,246,239,.45); }
+  #lock .lcode .btn { margin-top: 0; background: var(--lime); color: var(--lime-ink); }
+  #lock .lcancel { display: none; }
+  #lock.verify .lcancel { display: block; }
+  @media (prefers-reduced-motion: no-preference) {
+    #lock .lb { animation: lbDrift 16s ease-in-out infinite alternate; } #lock .lb2 { animation-delay: -8s; } #lock .lb3 { animation-delay: -4s; }
+    @keyframes lbDrift { from { transform: translate(0,0) scale(1); } to { transform: translate(40px, 30px) scale(1.15); } }
+    #lock.on .lgo, #lock.on .lname, #lock.on .lclock, #lock.on .ldate, #lock.on .lbtn { animation: lockin 1s var(--ease) both; }
+    #lock.on .lname { animation-delay: .1s; } #lock.on .lclock { animation-delay: .18s; } #lock.on .ldate { animation-delay: .24s; }
+    #lock.on .lbtn { animation: lockin 1s var(--ease) .32s both, lockpulse 2.6s ease-in-out 1.4s infinite; }
+    #lock .shake { animation: lockshake .5s ease !important; }
+    #lock.out { animation: lockout .5s var(--ease) forwards; pointer-events: none; }
+    @keyframes lockin { from { opacity: 0; transform: translateY(16px) scale(.94); } }
+    @keyframes lockpulse { 50% { box-shadow: 0 0 0 12px rgba(243,246,239,.12); } }
+    @keyframes lockshake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+    @keyframes lockout { to { opacity: 0; transform: scale(1.07); } }
+  }
+  /* pengaturan: keamanan */
+  .sec { margin: 14px 0 4px; padding: 14px; border-radius: var(--r-md); background: var(--panel-2); }
+  .sec-h { font-weight: 800; font-size: 14px; }
+  .tglrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-weight: 600; font-size: 14px; }
+  .tgl { width: 52px; height: 32px; border-radius: 999px; background: rgba(128,128,128,.3); position: relative; flex: none; transition: background .3s var(--ease); }
+  .tgl::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.2); transition: transform var(--spring-ms) var(--spring); }
+  .tgl.on { background: var(--mint); }
+  .tgl.on::after { transform: translateX(20px); }
+  .lafter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .lafter button { font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 999px; background: var(--panel-solid); border: 1px solid var(--line); color: var(--muted); }
+  .lafter button.on { background: var(--mint-t); color: var(--mint); border-color: transparent; }
+
   /* setup */
   #setup { position: fixed; inset: 0; z-index: 60; background: var(--green); color: var(--on-green); display: flex; flex-direction: column; justify-content: space-between; padding: calc(40px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom)); overflow: auto; }
   #setup::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 40% at 90% 5%, rgba(196,236,147,.35), transparent 70%), radial-gradient(60% 50% at 0% 100%, rgba(255,255,255,.08), transparent 70%); pointer-events: none; }
@@ -375,6 +433,23 @@
 </head>
 <body>
 <div id="bar"></div>
+
+<!-- LAYAR KUNCI (Face ID / sidik jari / Windows Hello) -->
+<div id="lock" role="dialog" aria-modal="true" aria-label="Aplikasi terkunci">
+  <i class="lb lb1"></i><i class="lb lb2"></i><i class="lb lb3"></i>
+  <div class="lgo"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.6 5.7 4.8 9.9 10.5 10.5-5.7.6-9.9 4.8-10.5 10.5-.6-5.7-4.8-9.9-10.5-10.5C7.2 11.4 11.4 7.2 12 1.5z" fill="#c4ec93"/></svg></div>
+  <div class="lname">Buku Keuangan</div>
+  <div class="lclock num" id="lockClock">--.--</div>
+  <div class="ldate" id="lockDate"></div>
+  <button class="lbtn" id="lockBtn"><span id="lockIco"></span><span id="lockBtnTx">Buka</span></button>
+  <div class="lcode">
+    <input id="lockCode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Kode rahasia" aria-label="Kode rahasia">
+    <button class="btn" id="lockCodeBtn">Buka dengan kode</button>
+  </div>
+  <div class="lmsg" id="lockMsg" aria-live="polite"></div>
+  <button class="llink" id="lockLink">Pakai kode rahasia</button>
+  <button class="llink lcancel" id="lockCancel">Batal</button>
+</div>
 
 <!-- LAYAR MASUK -->
 <div id="setup" hidden>
@@ -636,6 +711,10 @@
     <p class="hint" id="prefWhere">Tidak ikut ke GitHub.</p>
   </details>
   <div class="kv"><span>Suara ketukan</span><button id="btnSound" style="color:var(--green-2);font-weight:700">Nyala</button></div>
+  <div class="sec">
+    <div class="sec-h">Keamanan</div>
+    <div id="secBody"></div>
+  </div>
   <button class="btn ghost" id="btnReload">Muat ulang data</button>
   <button class="btn" id="btnLogout" style="background:var(--bad)">Keluar dan hapus kode di perangkat ini</button>
 </div>
@@ -825,7 +904,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '9';
+  var APP_VERSION = '10';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
@@ -1343,7 +1422,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   $('btnReload').onclick = function () { sheet(false); refresh(); };
   $('btnLogout').onclick = function () {
     if ($('btnLogout').dataset.sure !== '1') { $('btnLogout').dataset.sure = '1'; $('btnLogout').textContent = 'Ketuk sekali lagi untuk keluar'; return; }
-    ['bk_url', 'bk_key', 'bk_state', 'bk_time'].forEach(function (k) { ls(k, null); });
+    ['bk_url', 'bk_key', 'bk_state', 'bk_time', 'bk_lock', 'bk_lock_cred', 'bk_lock_hid'].forEach(function (k) { ls(k, null); });
     cfg = { url: '', key: '' }; state = null; sheet(false); showSetup('');
     $('btnLogout').dataset.sure = ''; $('btnLogout').textContent = 'Keluar dan hapus kode di perangkat ini';
   };
@@ -1840,6 +1919,162 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     }).catch(function () {});
   };
 
+  /* ---------- kunci aplikasi (WebAuthn / passkey; pola sama dengan aplikasi Fokus) ----------
+     Kunci tampilan di perangkat ini saja, bukan pengganti kode rahasia API.
+     localStorage: bk_lock ('1'), bk_lock_cred (id passkey, base64url), bk_lock_after (menit 0/1/5/15),
+     bk_lock_hid (kapan aplikasi ditinggal), bk_lock_wait (jeda 30 dtk setelah 5x salah kode). */
+  var LOCK_AFTER = [['0', 'Langsung'], ['1', '1 menit'], ['5', '5 menit'], ['15', '15 menit']];
+  var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var bioName = isIOS ? 'Face ID' : 'Sidik jari / Windows Hello';
+  var bioIco = isIOS
+    ? '<svg class="i" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1.5M15 9v1.5M12 9v4.5h-1M9.5 16a3.5 3.5 0 0 0 5 0"/></svg>'
+    : '<svg class="i" viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1 4M8 12a4 4 0 0 1 8 0v1M5 13a7 7 0 0 1 14-2M16 16.5c-.3 1.3-.7 2.5-1.3 3.5M8.5 19.5c.6-1.1 1-2.4 1-3.8M6.5 6.5A8 8 0 0 1 19.5 9"/></svg>';
+  var bioOk = null, locked = false, lockBusy = false, bioUntil = 0, lockFails = 0, codeFails = 0, lockCb = null;
+  function lockOn() { return ls('bk_lock') === '1' && !!ls('bk_lock_cred') && !!(cfg.url && cfg.key); }
+  function lockAfter() { var n = Number(ls('bk_lock_after')); return isFinite(n) && ls('bk_lock_after') !== null ? n : 1; }
+  function b64u(buf) { var s = '', b = new Uint8Array(buf); for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var r = atob(s), b = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) b[i] = r.charCodeAt(i); return b; }
+  function rnd(n) { var b = new Uint8Array(n); crypto.getRandomValues(b); return b; }
+  function hm(d) { return (d.getHours() < 10 ? '0' : '') + d.getHours() + '.' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
+  function checkBio() {
+    if (bioOk !== null) return Promise.resolve(bioOk);
+    if (!window.PublicKeyCredential || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable || !window.isSecureContext) return Promise.resolve(bioOk = false);
+    return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (ok) { return (bioOk = !!ok); }, function () { return (bioOk = false); });
+  }
+  // Selama dialog Face ID tampil, halaman bisa dianggap "tersembunyi" → jangan memicu kunci.
+  function bioWrap(p) { lockBusy = true; bioUntil = Date.now() + 120000; return p.then(function (v) { lockBusy = false; bioUntil = Date.now() + 2500; return v; }, function (e) { lockBusy = false; bioUntil = Date.now() + 2500; throw e; }); }
+  function bioCreate() {
+    return bioWrap(navigator.credentials.create({ publicKey: {
+      rp: { name: 'Buku Keuangan', id: location.hostname },
+      user: { id: rnd(16), name: 'buku-keuangan', displayName: pref.nama || 'Buku Keuangan' },
+      challenge: rnd(32),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      attestation: 'none', timeout: 60000
+    } })).then(function (c) { if (!c) throw new Error('dibatalkan'); return b64u(c.rawId); });
+  }
+  function bioVerify() {
+    var id = ls('bk_lock_cred');
+    if (!id) return Promise.reject(new Error('nocred'));
+    return bioWrap(navigator.credentials.get({ publicKey: {
+      challenge: rnd(32), rpId: location.hostname, userVerification: 'required', timeout: 60000,
+      allowCredentials: [{ type: 'public-key', id: unb64u(id) }]
+    } })).then(function (a) { if (!a || b64u(a.rawId) !== id) throw new Error('gagal'); return true; });
+  }
+  function lockClock() { var d = new Date(); $('lockClock').textContent = hm(d); $('lockDate').textContent = HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN_P[d.getMonth()]; }
+  // opts: {verify: true, cb: fn, code: true, msg} → dipakai juga untuk memastikan pemilik (mis. saat mematikan kunci)
+  function showLock(opts) {
+    opts = opts || {};
+    locked = true; lockFails = 0; lockCb = opts.cb || null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    document.documentElement.classList.add('locked');
+    var L = $('lock');
+    L.classList.remove('out', 'code', 'verify'); L.classList.add('on');
+    if (opts.verify) L.classList.add('verify');
+    $('lockIco').innerHTML = bioIco; $('lockBtnTx').textContent = 'Buka dengan ' + bioName;
+    $('lockMsg').textContent = opts.msg || ''; $('lockLink').classList.remove('hot', 'hidden'); $('lockCode').value = '';
+    lockClock();
+    if (opts.code) showCode(opts.msg);
+  }
+  function hideLock() {
+    locked = false; ls('bk_lock_hid', null);
+    document.documentElement.classList.remove('locked');
+    var L = $('lock'); L.classList.add('out');
+    setTimeout(function () { if (!locked) L.classList.remove('on', 'out', 'code', 'verify'); }, motion ? 520 : 0);
+    // setelah terbuka: gambar ulang animasi beranda supaya terlihat
+    if (state && current === 'beranda') setTimeout(function () { animateIn('beranda'); animateBars(); }, 120);
+  }
+  function unlock() { var cb = lockCb; lockCb = null; hideLock(); buzz(); sfx('ok'); if (cb) cb(); }
+  function lockFail(msg) {
+    var e = $('lock').classList.contains('code') ? $('lock').querySelector('.lcode') : $('lockBtn');
+    e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake');
+    buzz(); sfx('err'); $('lockMsg').textContent = msg;
+  }
+  function showCode(msg) { $('lock').classList.add('code'); $('lockLink').classList.add('hidden'); if (msg) $('lockMsg').textContent = msg; setTimeout(function () { $('lockCode').focus(); }, 60); }
+  function tryBio(auto) {
+    if (lockBusy || !locked) return;
+    $('lockMsg').textContent = '';
+    bioVerify().then(unlock, function (e) {
+      if (e && e.message === 'nocred') { showCode('Passkey belum ada di perangkat ini. Pakai kode rahasia.'); return; }
+      if (auto) return; // percobaan otomatis ditolak (Safari butuh sentuhan) → tunggu tombol ditekan
+      lockFails++;
+      if (lockFails >= 3) { lockFail('Gagal 3 kali. Pakai kode rahasia saja.'); $('lockLink').classList.add('hot'); }
+      else lockFail('Belum berhasil, coba lagi.');
+    });
+  }
+  function tryCode() {
+    var now = Date.now(), wait = Number(ls('bk_lock_wait') || 0);
+    if (now < wait) { lockFail('Terlalu banyak salah. Tunggu ' + Math.ceil((wait - now) / 1000) + ' detik lagi.'); return; }
+    var v = $('lockCode').value.trim();
+    if (v && cfg.key && v === cfg.key) {
+      codeFails = 0;
+      var hint = lockFails >= 3 || !ls('bk_lock_cred');
+      unlock();
+      if (hint && lockOn()) setTimeout(function () { toast(bioName + ' bermasalah? Daftarkan ulang di Pengaturan → Keamanan'); }, 700);
+      return;
+    }
+    codeFails++; $('lockCode').value = '';
+    if (codeFails >= 5) { codeFails = 0; ls('bk_lock_wait', String(now + 30000)); lockFail('Salah 5 kali. Tunggu 30 detik.'); }
+    else lockFail('Kode belum cocok.');
+  }
+  $('lockBtn').onclick = function () { tryBio(false); };
+  $('lockLink').onclick = function () { showCode(''); };
+  $('lockCodeBtn').onclick = tryCode;
+  $('lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryCode(); });
+  $('lockCancel').onclick = function () { lockCb = null; hideLock(); };
+  setInterval(function () { if (locked) lockClock(); }, 10000);
+  // kunci lagi setelah aplikasi ditinggal lebih lama dari batas waktu
+  document.addEventListener('visibilitychange', function () {
+    if (!lockOn()) return;
+    if (document.hidden) { if (!locked && !lockBusy && Date.now() > bioUntil) ls('bk_lock_hid', String(Date.now())); return; }
+    var h = Number(ls('bk_lock_hid') || 0);
+    if (!locked && h && Date.now() - h >= lockAfter() * 60000) { sheet(false); showLock(); tryBio(true); }
+    else if (!locked) ls('bk_lock_hid', null);
+  });
+
+  function renderSec() {
+    var box = $('secBody'); box.replaceChildren();
+    var note = function (t) { box.appendChild(el('p', 'hint', t)); };
+    if (!cfg.url || !cfg.key) { note('Masuk dulu untuk memakai kunci ' + bioName + '.'); return; }
+    checkBio().then(function (ok) {
+      box.replaceChildren();
+      if (!ok) { note('Perangkat atau browser ini tidak mendukung kunci ' + bioName + '. Di iPhone, buka aplikasi dari ikon di layar utama.'); return; }
+      var on = lockOn();
+      var row = el('div', 'tglrow'); row.appendChild(el('span', null, 'Kunci dengan ' + bioName));
+      var t = el('button', 'tgl' + (on ? ' on' : '')); t.id = 'secTgl'; t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', String(on)); t.setAttribute('aria-label', 'Kunci dengan ' + bioName);
+      row.appendChild(t); box.appendChild(row);
+      if (on) {
+        box.appendChild(el('label', null, 'Kunci lagi setelah ditinggal'));
+        var ch = el('div', 'lafter');
+        LOCK_AFTER.forEach(function (o) {
+          var b = el('button', String(lockAfter()) === o[0] ? 'on' : '', o[1]);
+          b.onclick = function () { ls('bk_lock_after', o[0]); ch.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); buzz(); sfx('tap'); };
+          ch.appendChild(b);
+        });
+        box.appendChild(ch);
+        var re = el('button', 'btn ghost', 'Daftarkan ulang ' + bioName); re.style.marginTop = '12px';
+        re.onclick = function () { sheet(false); showLock({ verify: true, code: true, cb: enableLock, msg: 'Masukkan kode rahasia, lalu daftarkan ' + bioName + ' lagi.' }); };
+        box.appendChild(re);
+      }
+      note('Passkey disimpan di ' + (isIOS ? 'iCloud Keychain' : 'pengelola sandi') + ' perangkat ini. HP dan laptop mengaktifkannya sendiri-sendiri. Kalau ' + bioName + ' gagal, aplikasi tetap bisa dibuka dengan kode rahasia.');
+      t.onclick = function () {
+        if (!lockOn()) { enableLock(); return; }
+        // mematikan kunci wajib verifikasi dulu: Face ID, kalau gagal → kode rahasia
+        bioVerify().then(disableLock, function () { sheet(false); showLock({ verify: true, code: true, cb: disableLock, msg: 'Masukkan kode rahasia untuk mematikan kunci.' }); });
+      };
+    });
+  }
+  function disableLock() { ['bk_lock', 'bk_lock_cred', 'bk_lock_hid'].forEach(function (k) { ls(k, null); }); toast('Kunci dimatikan'); renderSec(); }
+  function enableLock() {
+    bioCreate().then(function (id) {
+      ls('bk_lock_cred', id); ls('bk_lock', '1'); if (ls('bk_lock_after') == null) ls('bk_lock_after', '1');
+      toast('Kunci ' + bioName + ' aktif 🔒'); buzz(); sfx('ok'); renderSec();
+    }, function (e) { toast(e && e.name === 'NotAllowedError' ? 'Dibatalkan, kunci belum aktif' : 'Gagal mengaktifkan: ' + (e && e.message || e)); renderSec(); });
+  }
+  var oldSettings2 = $('btnSettings').onclick;
+  $('btnSettings').onclick = function () { oldSettings2(); renderSec(); };
+
   /* ---------- mulai ---------- */
   var cached = ls('bk_state');
   if (cached) { try { state = JSON.parse(cached); lastFetch = Number(ls('bk_time') || 0); } catch (e) { state = null; } }
@@ -1847,6 +2082,8 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   document.addEventListener('pointerdown', function (e) { var b = e.target.closest && e.target.closest('.act, .tx, .pocket, .xbtn, .btn'); if (b && motion && b.animate) b.animate([{ transform: 'scale(1)' }, { transform: 'scale(.96)', offset: .25 }, { transform: 'scale(1)' }], { duration: SP_BOUNCE.ms, easing: SP_BOUNCE.easing }); }, { passive: true });
   if (!cfg.url || !cfg.key) showSetup('');
   else { if (state) { render(); animateBars(); } refresh(); }
+  // kunci saat aplikasi dibuka; Face ID dicoba otomatis, kalau Safari menolak (butuh sentuhan) tombolnya tetap ada
+  if (lockOn()) { showLock(); tryBio(true); } else document.documentElement.classList.remove('locked');
   /* ---------- pembaruan otomatis ---------- */
   // Saat versi baru di-push: service worker baru aktif sendiri, lalu halaman dimuat ulang otomatis
   // (ditunda bila sedang mengetik/menyimpan, supaya isian tidak hilang).
