@@ -70,9 +70,7 @@
   @media (prefers-color-scheme: dark) { body::after { opacity: .025; } }
   html { overflow-x: hidden; }
   :root { --spring: cubic-bezier(.34,1.56,.64,1); --spring-ms: 500ms; --spring-page: cubic-bezier(.25,1.15,.4,1); --spring-page-ms: 520ms; }
-  .wrap { max-width: 480px; margin: 0 auto; padding: 0 16px; overflow-x: hidden; overflow-x: clip; }
-  /* halaman yang meluncur masuk tidak boleh melebarkan layar (di iPhone, bar bawah ikut melebar) */
-  body { overflow-x: hidden; overflow-x: clip; }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 0 16px; overflow-x: clip; }
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .muted { color: var(--muted); }
   .neg { color: var(--bad); } .pos { color: var(--good); }
@@ -907,7 +905,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '11';
+  var APP_VERSION = '12';
   var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
   var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',

@@ -1,6 +1,6 @@
 // Buku Keuangan — service worker: simpan tampilan agar cepat dibuka.
 // Setiap rilis: naikkan VERSION (samakan dengan APP_VERSION di index.html).
-const VERSION = '11';
+const VERSION = '12';
 const CACHE = 'bk-v' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon.svg', './apple-touch-icon.png'];
 
