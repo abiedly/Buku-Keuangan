@@ -215,6 +215,11 @@
   .pocket .nm { font-size: 12px; color: var(--muted); }
   .pocket .v { font-weight: 800; font-size: 15px; margin-top: 2px; }
   .pocket .tag { font-size: 10px; color: var(--muted); }
+  .titip { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .titip-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .titip-h small { font-weight: 500; color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .titip-h b { font-size: 13px; color: var(--muted); }
+  .titip .pocket { background: transparent; border-style: dashed; }
 
   /* tx list */
   .tx { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
@@ -579,6 +584,10 @@
             <div class="pocket"><span class="skel" style="width:60px">.</span><div class="v"><span class="skel">Rp00.000</span></div></div>
             <div class="pocket"><span class="skel" style="width:60px">.</span><div class="v"><span class="skel">Rp00.000</span></div></div>
           </div>
+          <div class="titip" id="titipBox" hidden>
+            <div class="titip-h"><span>🤲 Titipan &amp; uang bersama <small>bukan asetku</small></span><b class="num" id="titipTot"></b></div>
+            <div class="pockets" id="titipList"></div>
+          </div>
         </div>
       </div>
 
@@ -746,7 +755,7 @@
       <div><label for="prefTarget">Target (Rp)</label><input id="prefTarget" inputmode="numeric" placeholder="Contoh: 10000000"></div>
     </div>
     <label for="prefBudget">Anggaran pengeluaran per bulan (Rp)</label><input id="prefBudget" inputmode="numeric" placeholder="Contoh: 500000">
-    <p class="hint" style="margin-top:6px">Semua pengeluaran bulan ini dihitung, kecuali bayar hutang dan pindah dana.</p>
+    <p class="hint" style="margin-top:6px">Semua pengeluaran bulan ini dihitung, kecuali bayar hutang, pindah dana, dan uang titipan / bersama.</p>
     <button class="btn ghost" id="btnPref">Simpan</button>
     <p class="hint" id="prefWhere">Tidak ikut ke GitHub.</p>
   </details>
@@ -754,6 +763,10 @@
   <div class="sec">
     <div class="sec-h">Keamanan</div>
     <div id="secBody"></div>
+  </div>
+  <div class="sec">
+    <div class="sec-h">Laporan &amp; notifikasi</div>
+    <div id="lapBody"></div>
   </div>
   <button class="btn ghost" id="btnReload">Muat ulang data</button>
   <button class="btn" id="btnLogout" style="background:var(--bad)">Keluar dan hapus kode di perangkat ini</button>
@@ -822,16 +835,41 @@ var TARGET_TEMPAT = ''; // kantong tujuan kata "nabung"
 var DEFAULT_PIHAK = ''; // pihak yang terakhir dipakai untuk "diganti"
 function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function namePattern(n) { return reEsc(n.toLowerCase().trim()).replace(/\s+/g, ' ?'); }
-function setTempatNames(names) {
-  TEMPAT_RE = TEMPAT_BASE.filter(function (b) { return names.indexOf(b[0]) >= 0 || !names.length; });
-  names.forEach(function (n) {
-    if (TEMPAT_RE.some(function (b) { return b[0] === n; })) return;
-    var alts = [namePattern(n)], first = n.toLowerCase().split(/\s+/)[0];
-    if (first.length >= 4 && first !== n.toLowerCase()) alts.push('\\b' + reEsc(first) + '\\b');
-    if (/emergency|darurat/i.test(n)) alts.push('dana darurat');
-    // kantong khusus dicek lebih dulu daripada nama umum
-    TEMPAT_RE.unshift([n, new RegExp(alts.join('|'))]);
+var TITIPAN = {};      // kantong di luar aset (titipan / uang bersama): nama -> true
+var KATA_UMUM = /^(main|fund|pocket|bank|dana|uang|kas|my|the|di|tangan|titipan)$/;
+function baseOf(w) { for (var i = 0; i < TEMPAT_BASE.length; i++) if (TEMPAT_BASE[i][1].test(w)) return TEMPAT_BASE[i]; return null; }
+function setTempatNames(names, titipan) {
+  if (titipan) TITIPAN = titipan;
+  var bases = TEMPAT_BASE.filter(function (b) { return names.indexOf(b[0]) >= 0 || !names.length; });
+  var khusus = names.filter(function (n) { return !TEMPAT_BASE.some(function (b) { return b[0] === n; }); });
+  var penuh = [], kata = [], milik = {};
+  // kata pembeda dalam nama kantong khusus: kantong mana saja yang memakainya
+  khusus.forEach(function (n) {
+    n.replace(/\(.*?\)/g, ' ').toLowerCase().split(/\s+/).forEach(function (w) {
+      if (w.length < 4 || KATA_UMUM.test(w) || baseOf(w)) return;
+      (milik[w] = milik[w] || []).indexOf(n) < 0 && milik[w].push(n);
+    });
   });
+  khusus.forEach(function (n) {
+    var bersih = n.replace(/\(.*?\)/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
+    var words = bersih.split(' ');
+    var alts = [namePattern(n)];
+    if (bersih !== n.toLowerCase().trim()) alts.push(namePattern(bersih));
+    // kata umum di dalam nama kantong (mis. "cash ...", "jago ...") boleh diucapkan dengan sinonimnya
+    var parts = words.map(function (w) { var b = baseOf(w); return b ? '(?:' + b[1].source + ')' : reEsc(w); });
+    if (words.some(baseOf)) { alts.push(parts.join(' ?')); if (parts.length === 2) alts.push(parts[1] + ' ?' + parts[0]); }
+    if (/emergency|darurat/i.test(n)) alts.push('dana darurat');
+    penuh.push([n, new RegExp(alts.join('|'))]);
+    words.forEach(function (w) {
+      var own = milik[w]; if (!own) return;
+      // kata yang dipakai beberapa kantong jatuh ke kantong yang namanya tidak memuat kata umum (rekening, bukan cash)
+      var pilih = own.length === 1 ? own[0] : (own.filter(function (o) { return !o.replace(/\(.*?\)/g, ' ').toLowerCase().split(/\s+/).some(baseOf); })[0] || own[0]);
+      if (pilih === n) kata.push([n, new RegExp('\\b' + reEsc(w) + '\\b')]);
+    });
+  });
+  // urutan cek: nama lengkap kantong khusus -> kata pembeda -> nama umum
+  penuh.sort(function (a, b) { return b[1].source.length - a[1].source.length; });
+  TEMPAT_RE = penuh.concat(kata, bases);
   TEMPAT_ANY = null;
 }
 function tempatAny() {
@@ -929,6 +967,9 @@ function parseText(text, defaultTempat) {
       sumber = (dari && findTempat(dari[1])) || findTempat(p) || globalTempat || defaultTempat;
     }
     var kategori = jenis === 'Pindah' ? 'Pindah dana' : findKategori(p, jenis);
+    // uang titipan / bersama bukan pemasukan-pengeluaranku, kecuali memang dipinjam untuk keperluan sendiri
+    if (jenis === 'Masuk' && TITIPAN[tujuan]) kategori = 'Titipan';
+    if (jenis === 'Keluar' && TITIPAN[sumber] && !/pinjam|kupakai|aku pakai|pakai uang|kepake/.test(p)) kategori = 'Titipan';
     var pihak = jenis === 'Keluar' ? findPihak(p) : '';
     var ket = cleanKet(pihak ? p.replace(new RegExp('\\b' + namePattern(pihak) + '\\b', 'g'), ' ') : p) || kategori;
     var ganti = !!pihak || (jenis === 'Keluar' && /ditanggung|diganti/.test(p)) || (pihakAll && jenis === 'Keluar' && kategori === 'Transport');
@@ -944,13 +985,13 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 /* ================= APLIKASI ================= */
 (function () {
   var state = null, charts = {}, pending = [], mode = 'keluar', current = 'beranda', lastFetch = 0, firstPaint = true;
-  var APP_VERSION = '14';
-  var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Tidak tercatat', 'Lainnya']);
-  var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Pemasukan lain']);
+  var APP_VERSION = '15';
+  var KAT_LIST = KATEGORI.map(function (k) { return k[0]; }).concat(['Pindah dana', 'Titipan', 'Tidak tercatat', 'Lainnya']);
+  var KAT_MASUK = MASUK_KAT.map(function (k) { return k[0]; }).concat(['Piutang kembali', 'Titipan', 'Pemasukan lain']);
   var ICON = { 'Makan': '🍽️', 'Kopi & minum': '☕', 'Transport': '🚗', 'Laundry': '🧺', 'Pulsa & internet': '📶',
     'Kebutuhan pribadi': '🧴', 'Tesis & kerja': '📚', 'Sosial & hadiah': '🎁', 'Hiburan': '🎮', 'Rumah tangga': '🏠',
     'Bayar hutang': '🤝', 'Pindah dana': '🔁', 'Tidak tercatat': '❔', 'Lainnya': '🧾', 'Ihsan': '🕌', 'Triwulan': '🗓️',
-    'Kiriman orang tua': '💌', 'Fee & honor': '💼', 'Refund & cashback': '↩️', 'Bunga': '🌱', 'Piutang kembali': '✅', 'Pemasukan lain': '💰' };
+    'Kiriman orang tua': '💌', 'Fee & honor': '💼', 'Refund & cashback': '↩️', 'Bunga': '🌱', 'Piutang kembali': '✅', 'Pemasukan lain': '💰', 'Titipan': '🤲' };
   var POCKET = { 'SeaBank': ['#ee6a2b', 'S'], 'Cash': ['#3f8a5f', 'Rp'], 'Jago Main': ['#e2a11b', 'J'], 'BRImo': ['#1f5fae', 'B'], 'ShopeePay': ['#e8502f', 'SP'] };
   var POCKET_COLORS = ['#b0413e', '#c06f8c', '#6a5acd', '#2a8a8a', '#8a6d3b', '#4d7c4a'];
   function pocketMeta(n) {
@@ -986,7 +1027,8 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   }
   function syncParser() {
     if (!state) return;
-    setTempatNames(state.tempat.map(function (t) { return t.nama; }));
+    var tit = {}; state.tempat.forEach(function (t) { if (!t.aset) tit[t.nama] = true; });
+    setTempatNames(state.tempat.map(function (t) { return t.nama; }), tit);
     setPihak(state.hutang.filter(function (h) { return h.tipe === 'Piutang'; }).map(function (h) { return h.pihak; }).concat(pihakKnown()));
   }
 
@@ -1031,11 +1073,14 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   // warna lembut per kategori, supaya daftar tidak serba hijau
   var TONE = { 'Makan': 't-coral', 'Kopi & minum': 't-amber', 'Transport': 't-sky', 'Laundry': 't-sky', 'Pulsa & internet': 't-lav',
     'Kebutuhan pribadi': 't-pink', 'Tesis & kerja': 't-lav', 'Sosial & hadiah': 't-pink', 'Hiburan': 't-lav', 'Rumah tangga': 't-amber',
-    'Bayar hutang': 't-coral', 'Pindah dana': 't-sky', 'Tidak tercatat': 't-gray', 'Piutang kembali': 't-mint' };
+    'Bayar hutang': 't-coral', 'Pindah dana': 't-sky', 'Tidak tercatat': 't-gray', 'Piutang kembali': 't-mint', 'Titipan': 't-gray' };
   function katTone(k, jenis) { return TONE[k] || (jenis === 'Masuk' ? 't-mint' : 't-gray'); }
   function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   function addDays(d, n) { var x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); var m = x.getMonth() + 1, dd = x.getDate(); return x.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd; }
-  function isExpense(t) { return t.jenis === 'Keluar' && !(t.kategori === 'Bayar hutang' && t.hutangId); }
+  // pengeluaran & pemasukan PRIBADI: tanpa bayar hutang, tanpa uang titipan / bersama (kantong di luar aset)
+  function isTitipan(nama) { return !!(state && state.tempat.some(function (x) { return x.nama === nama && !x.aset; })); }
+  function isExpense(t) { return t.jenis === 'Keluar' && !(t.kategori === 'Bayar hutang' && t.hutangId) && t.kategori !== 'Titipan'; }
+  function isIncome(t) { return t.jenis === 'Masuk' && t.kategori !== 'Titipan' && !isTitipan(t.tujuan); }
   function svgUse(id) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'i'); var u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); s.appendChild(u); return s; }
 
   // angka yang berhitung naik
@@ -1629,18 +1674,23 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
 
     renderBudget();
 
-    var sl = $('saldoList'); sl.replaceChildren();
+    // kantong asetku di atas; titipan & uang bersama (di luar aset) dipisah di bawahnya, selalu tampil walau Rp0
+    var sl = $('saldoList'), tl = $('titipList'), titipTot = 0, adaTitip = false;
+    sl.replaceChildren(); tl.replaceChildren();
     state.tempat.forEach(function (t) {
-      if (!t.saldo && !t.aset) return;
-      if (!t.saldo && t.nama !== pref.tempat && ['SeaBank', 'Cash', 'Jago Main'].indexOf(t.nama) < 0) return;
+      if (t.aset && !t.saldo && t.nama !== pref.tempat && ['SeaBank', 'Cash', 'Jago Main'].indexOf(t.nama) < 0) return;
       var meta = pocketMeta(t.nama);
       var pk = el('div', 'pocket');
       var dot = el('div', 'dot', meta[1]); dot.style.background = meta[0]; pk.appendChild(dot);
-      pk.appendChild(el('div', 'nm', t.nama));
+      pk.appendChild(el('div', 'nm', t.nama.replace(/\s*\((titipan|di tangan)\)/i, '')));
       pk.appendChild(el('div', 'v num' + (t.saldo < 0 ? ' neg' : ''), rp(t.saldo)));
-      if (!t.aset) pk.appendChild(el('div', 'tag', 'di luar aset'));
-      sl.appendChild(pk);
+      if (t.aset) { sl.appendChild(pk); return; }
+      var why = /relation|bersama|pasangan|couple/i.test(t.nama) ? 'uang bersama' : /di tangan|cash|tunai/i.test(t.nama) ? 'titipan · tunai' : 'titipan';
+      pk.appendChild(el('div', 'tag', why));
+      tl.appendChild(pk); titipTot += t.saldo; adaTitip = true;
     });
+    $('titipBox').hidden = !adaTitip;
+    setText('titipTot', rp(titipTot));
 
     var rc = $('recent'); rc.replaceChildren();
     if (!state.transaksi.length) rc.appendChild(el('div', 'empty', 'Belum ada transaksi. Ketuk ＋ untuk mencatat.'));
@@ -1871,7 +1921,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
   function sumRows(list, jenis) {
     var per = {};
     list.forEach(function (t) {
-      if (jenis === 'keluar' ? !isExpense(t) : t.jenis !== 'Masuk') return;
+      if (jenis === 'keluar' ? !isExpense(t) : !isIncome(t)) return;
       var k = t.kategori || 'Lainnya'; per[k] = (per[k] || 0) + t.nominal;
     });
     return Object.keys(per).map(function (k) { return { kategori: k, total: per[k] }; }).sort(function (a, b) { return b.total - a.total; });
@@ -1962,7 +2012,7 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
     var c = donutCtx; if (!c || !c.rows[i]) return;
     var row = c.rows[i], col = c.colors[i];
     var inSlice = function (t) {
-      if (c.mode === 'keluar' ? !isExpense(t) : t.jenis !== 'Masuk') return false;
+      if (c.mode === 'keluar' ? !isExpense(t) : !isIncome(t)) return false;
       var k = t.kategori || 'Lainnya';
       return row.others ? row.others.indexOf(k) >= 0 : k === row.kategori;
     };
@@ -2326,8 +2376,49 @@ if (typeof module !== 'undefined') module.exports = { parseText: parseText, pars
       toast('Kunci ' + bioName + ' aktif 🔒'); buzz(); sfx('ok'); renderSec();
     }, function (e) { toast(e && e.name === 'NotAllowedError' ? 'Dibatalkan, kunci belum aktif' : 'Gagal mengaktifkan: ' + (e && e.message || e)); renderSec(); });
   }
+  /* ---------- laporan pagi: email + notifikasi HP (diurus Pengaturan.gs, setelan di Script Properties) ---------- */
+  var lap = null;
+  function renderLap(msg) {
+    var box = $('lapBody'); box.replaceChildren();
+    var note = function (t) { box.appendChild(el('p', 'hint', t)); };
+    if (!cfg.url || !cfg.key) { note('Masuk dulu untuk mengatur laporan.'); return; }
+    if (!lap) {
+      note('Memuat…');
+      api('getLaporan', []).then(function (r) { lap = r; renderLap(); }, function (e) {
+        box.replaceChildren();
+        note(/tidak dikenal/i.test(e.message) ? '⚠️ Backend belum diperbarui. Tempel isi Pengaturan.gs terbaru di Apps Script, jalankan pasangLaporan sekali, lalu Terapkan → Kelola deployment → Versi baru.' : 'Gagal memuat: ' + e.message);
+      });
+      return;
+    }
+    [['harian', 'Laporan harian', 'Setiap pagi ±06.00: pengeluaran kemarin, sisa anggaran, grafik 7 hari'],
+     ['mingguan', 'Laporan mingguan', 'Senin pagi: total seminggu, dibanding minggu lalu, kategori terbesar'],
+     ['notif', 'Notifikasi di HP', 'Ringkasan singkat muncul lewat Google Calendar (kalender "Buku Keuangan")']].forEach(function (o) {
+      var row = el('div', 'tglrow'), lbl = el('span', null, o[1]);
+      lbl.appendChild(el('br')); var sm = el('small', null, o[2]); sm.style.cssText = 'font-weight:500;color:var(--muted)'; lbl.appendChild(sm);
+      row.appendChild(lbl);
+      var t = el('button', 'tgl' + (lap[o[0]] ? ' on' : '')); t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', String(!!lap[o[0]])); t.setAttribute('aria-label', o[1]);
+      t.onclick = function () {
+        var ch = {}; ch[o[0]] = !lap[o[0]]; lap[o[0]] = ch[o[0]]; renderLap(); buzz(); sfx('tap');
+        api('setLaporan', [ch]).then(function (r) { lap = r; renderLap(); toast('Setelan laporan tersimpan'); }, function (e) { toast('Gagal: ' + e.message); lap = null; renderLap(); });
+      };
+      row.appendChild(t); box.appendChild(row);
+    });
+    note('Dikirim ke ' + (lap.email || 'akun Google pemilik spreadsheet') + '.' + (lap.pemicu ? '' : ' ⚠️ Pengirim otomatis belum terpasang: jalankan pasangLaporan sekali di Apps Script.'));
+    if (msg) note(msg);
+    var r2 = el('div', 'grid2'); r2.style.marginTop = '8px';
+    [['harian', '✉️ Uji harian'], ['mingguan', '📊 Uji mingguan']].forEach(function (o) {
+      var b = el('button', 'btn ghost', o[1]); b.style.marginTop = '0';
+      b.onclick = function () {
+        b.disabled = true; b.textContent = 'Mengirim…';
+        api('ujiLaporan', [o[0]]).then(function (r) { renderLap('✓ Email uji terkirim ke ' + (r.ke || 'Gmail') + '. Cek kotak masuk (atau folder Promosi/Spam).'); }, function (e) { renderLap('Gagal mengirim: ' + e.message); });
+      };
+      r2.appendChild(b);
+    });
+    box.appendChild(r2);
+  }
+
   var oldSettings2 = $('btnSettings').onclick;
-  $('btnSettings').onclick = function () { oldSettings2(); renderSec(); };
+  $('btnSettings').onclick = function () { oldSettings2(); renderSec(); renderLap(); };
 
   /* ---------- mulai ---------- */
   var cached = ls('bk_state');
